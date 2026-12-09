@@ -131,11 +131,11 @@ Deterministic background code owns every safety-critical path: confirmation-gate
 | --- | --- |
 | Node.js | 22.13.0 (verified locally 2026-12-09) |
 | npm | 11.21.3 (verified locally 2026-12-09) |
-| WXT | latest stable at scaffold — Phase 3 pins it (deferred, below) |
-| React | latest stable at scaffold — Phase 3 pins it |
-| TypeScript | latest stable at scaffold — Phase 3 pins it |
-| Dexie | latest stable at scaffold — Phase 3 pins it |
-| Vitest | shipped with the WXT template |
+| WXT | 0.21.5 (pinned 2026-12-09, story 1.1 scaffold) |
+| React | 19.3.1 (pinned 2026-12-09, story 1.1 scaffold) |
+| TypeScript | 5.9.3 (pinned 2026-12-09, story 1.1 scaffold) |
+| Dexie | not yet installed — deferred to story 1.2 (persistence) |
+| Vitest | 5.1.2 (pinned 2026-12-09, shipped with the WXT scaffold) |
 
 The stack is user-settled in `_local/ARCHITECTURE.md` §Stack (WXT + React + TypeScript + Dexie + Vitest; hand-rolled OpenAI-compatible client); no bake-off is needed at hobby stakes.
 
@@ -194,7 +194,7 @@ No `contract.yaml` files: at hobby stakes the code and the story Verification ta
 
 | Deferred | Owner | Revisit trigger |
 | --- | --- | --- |
-| Exact WXT/React/TS/Dexie version pins | Phase 3 scaffold story | first `npm create wxt@latest` run; record pins in this spine |
+| Exact WXT/React/TS/Dexie version pins — **RESOLVED 2026-12-09** (story 1.1): WXT 0.21.5, React 19.3.1, TypeScript 5.9.3, Vitest 5.1.2 recorded in §Stack; Dexie deferred to story 1.2 | done | pins recorded; Dexie revisit at story 1.2 |
 | Dexie table shapes and message payload fields | epic-chat-core build | first chat story implementation |
 | Summary prompt, model, and budget defaults | epic-page-reading build | context-budget story implementation |
 | OpenCode `User-Agent` / `x-opencode-session` behavior from extension fetch | build phase | first real provider call (`_local/FOLLOWUP.md` #4) |

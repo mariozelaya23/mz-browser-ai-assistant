@@ -1,0 +1,257 @@
+// One OpenAI-compatible fetch + SSE chat-completions client serving every preset
+// (AD-1): presets differ only by base URL, auth header, models endpoint, and extra
+// headers. Raw provider bodies are never logged; failures surface as parsed
+// provider messages inside a { step, message } envelope.
+
+import type { ChatMessage, ErrorStep, ProviderPreset } from '@/types';
+
+export class ProviderCallError extends Error {
+  readonly step: ErrorStep;
+
+  constructor(step: ErrorStep, message: string) {
+    super(message);
+    this.name = 'ProviderCallError';
+    this.step = step;
+  }
+}
+
+export const USER_AGENT = 'browser-ai-assistant/1.0';
+
+export interface PresetDefinition {
+  id: ProviderPreset;
+  label: string;
+  /** Full chat-completions URL for the preset; `baseUrl` is only set for `custom`. */
+  chatUrl: (options: { baseUrl?: string }) => string;
+  /** Full models-list URL, when the preset publishes one. */
+  modelsUrl: (options: { baseUrl?: string }) => string | null;
+  authHeaders: (apiKey: string) => Record<string, string>;
+  /** Preset-specific headers beyond auth (OpenCode Go session/UA, AD-1). */
+  extraHeaders?: (context: { sessionId: string }) => Record<string, string>;
+}
+
+function trimTrailingSlash(url: string): string {
+  return url.replace(/\/+$/, '');
+}
+
+function bearerHeaders(apiKey: string): Record<string, string> {
+  return { Authorization: `Bearer ${apiKey}` };
+}
+
+export const PRESETS: Record<ProviderPreset, PresetDefinition> = {
+  'opencode-go': {
+    id: 'opencode-go',
+    label: 'OpenCode Go',
+    chatUrl: () => 'https://opencode.ai/inference/go/openai/v1/chat/completions',
+    modelsUrl: () => 'https://opencode.ai/inference/go/v1/models',
+    authHeaders: bearerHeaders,
+    extraHeaders: ({ sessionId }) => ({
+      'x-opencode-session': sessionId,
+      'User-Agent': USER_AGENT,
+    }),
+  },
+  'opencode-paygo': {
+    id: 'opencode-paygo',
+    label: 'OpenCode Pay-as-you-go',
+    chatUrl: () => 'https://opencode.ai/inference/openai/v1/chat/completions',
+    modelsUrl: () => 'https://opencode.ai/inference/v1/models',
+    authHeaders: bearerHeaders,
+  },
+  openrouter: {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    chatUrl: () => 'https://openrouter.ai/api/v1/chat/completions',
+    modelsUrl: () => 'https://openrouter.ai/api/v1/models',
+    authHeaders: bearerHeaders,
+  },
+  custom: {
+    id: 'custom',
+    label: 'Custom',
+    chatUrl: ({ baseUrl }) => {
+      if (!baseUrl) {
+        throw new ProviderCallError('settings', 'No base URL configured for the custom provider.');
+      }
+      return `${trimTrailingSlash(baseUrl)}/chat/completions`;
+    },
+    modelsUrl: ({ baseUrl }) =>
+      baseUrl ? `${trimTrailingSlash(baseUrl)}/models` : null,
+    authHeaders: bearerHeaders,
+  },
+};
+
+/**
+ * Incremental SSE parser: accepts arbitrary text pieces (chunks may split lines
+ * and events) and emits one call per `data:` event payload, joined across
+ * multi-line data blocks. Comment lines and non-data fields are ignored.
+ */
+export function createSseParser(onEvent: (data: string) => void): {
+  push: (chunk: string) => void;
+  flush: () => void;
+} {
+  let buffer = '';
+  let dataLines: string[] = [];
+
+  const dispatch = () => {
+    if (dataLines.length > 0) {
+      const payload = dataLines.join('\n');
+      dataLines = [];
+      onEvent(payload);
+    }
+  };
+
+  const consumeLine = (rawLine: string) => {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+    if (line === '') {
+      dispatch();
+      return;
+    }
+    if (line.startsWith(':')) {
+      return;
+    }
+    if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).replace(/^ /, ''));
+    }
+  };
+
+  return {
+    push(chunk: string) {
+      buffer += chunk;
+      let newlineIndex = buffer.indexOf('\n');
+      while (newlineIndex !== -1) {
+        consumeLine(buffer.slice(0, newlineIndex));
+        buffer = buffer.slice(newlineIndex + 1);
+        newlineIndex = buffer.indexOf('\n');
+      }
+    },
+    flush() {
+      if (buffer !== '') {
+        consumeLine(buffer);
+        buffer = '';
+      }
+      dispatch();
+    },
+  };
+}
+
+export interface StreamChatOptions {
+  preset: ProviderPreset;
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+  /** Stable uuid per conversation; sent as `x-opencode-session` on OpenCode Go. */
+  sessionId: string;
+  messages: ChatMessage[];
+  signal?: AbortSignal;
+  onDelta: (text: string) => void;
+}
+
+interface ChatCompletionChunk {
+  choices?: Array<{ delta?: { content?: string | null } }>;
+  error?: { message?: string };
+}
+
+/** Streams an OpenAI chat-completions reply, invoking `onDelta` per content token. */
+export async function streamChatCompletion(options: StreamChatOptions): Promise<void> {
+  const preset = PRESETS[options.preset];
+  const url = preset.chatUrl({ baseUrl: options.baseUrl });
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    ...preset.authHeaders(options.apiKey),
+    ...preset.extraHeaders?.({ sessionId: options.sessionId }),
+  };
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: options.model,
+        messages: options.messages,
+        stream: true,
+      }),
+      signal: options.signal,
+    });
+  } catch {
+    throw new ProviderCallError(
+      'connect',
+      `Could not reach ${preset.label}. Check the network or the configured endpoint.`,
+    );
+  }
+
+  if (!response.ok || !response.body) {
+    const detail = await extractProviderErrorMessage(response);
+    throw new ProviderCallError(
+      'connect',
+      `${preset.label} returned HTTP ${response.status}${detail ? `: ${detail}` : ''}.`,
+    );
+  }
+
+  let done = false;
+  const parser = createSseParser((data) => {
+    if (data === '[DONE]') {
+      done = true;
+      return;
+    }
+    let chunk: ChatCompletionChunk;
+    try {
+      chunk = JSON.parse(data) as ChatCompletionChunk;
+    } catch {
+      return;
+    }
+    if (chunk.error) {
+      throw new ProviderCallError(
+        'stream',
+        chunk.error.message || `${preset.label} reported a stream error.`,
+      );
+    }
+    const delta = chunk.choices?.[0]?.delta?.content;
+    if (typeof delta === 'string' && delta.length > 0) {
+      options.onDelta(delta);
+    }
+  });
+
+  const decoder = new TextDecoder();
+  const reader = response.body.getReader();
+  try {
+    for (;;) {
+      if (done) {
+        await reader.cancel().catch(() => undefined);
+        return;
+      }
+      const { value, done: streamDone } = await reader.read();
+      if (streamDone) {
+        break;
+      }
+      if (value) {
+        parser.push(decoder.decode(value, { stream: true }));
+      }
+    }
+    parser.flush();
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    if (error instanceof ProviderCallError) {
+      throw error;
+    }
+    throw new ProviderCallError('stream', 'The reply stream was interrupted before completion.');
+  }
+}
+
+/**
+ * Pulls a human-readable message out of an error response without logging the
+ * raw body: only a parsed `error.message` / `message` string is surfaced.
+ */
+async function extractProviderErrorMessage(response: Response): Promise<string | null> {
+  try {
+    const text = await response.text();
+    const parsed = JSON.parse(text) as { error?: { message?: string }; message?: string };
+    if (typeof parsed?.error?.message === 'string') {
+      return parsed.error.message;
+    }
+    if (typeof parsed?.message === 'string') {
+      return parsed.message;
+    }
+  } catch {
+    // Non-JSON or empty body: fall through to the status-only message.
+  }
+  return null;
+}

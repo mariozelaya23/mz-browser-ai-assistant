@@ -7,9 +7,10 @@
 2. **Search engine default** for `web_search` — **RESOLVED: DuckDuckGo** (`https://duckduckgo.com/?q=`),
    configurable via `search.engine`; opens the results URL in a tab (story 3.1, E03-REQ-06).
    Decision recorded in the initiative Notes.
-3. **`bmad-project-context` (AGENTS.md)** — **RESOLVED: done in Phase 2.** `AGENTS.md` created at
-   repo root (managed block, verified against b7f7e9d); user brought no extra rules. Re-run after
-   the Phase 3 scaffold to replace the commands TODO with real ones.
+3. **`bmad-project-context` (AGENTS.md)** — **RESOLVED: done in Phase 2; commands refreshed Phase 3.**
+   `AGENTS.md` created at repo root (managed block); user brought no extra rules. The Phase 3 scaffold
+   landed real commands (dev/build/test/lint/typecheck), applied as a focused managed-block update
+   (2026-12-09); a full SHA-stamped `bmad-project-context` refresh remains available.
 
 ## New follow-ups from Phase 2 planning
 
@@ -19,16 +20,20 @@
 20. **Budget defaults to confirm** — max 10 tool calls/turn, 2 malformed-tool-call retries, page
     budget 6–8k tokens, summary threshold 60–70% (spine Assumptions). All configurable settings;
     sanity-check values during story 2.2. Owner: epic-page-reading build.
-21. **Stack version pins** — record exact WXT/React/TS/Dexie versions in the arch spine at the
-    first scaffold run (spine deferred-decisions table). Owner: Phase 3 / story 1.1.
+21. **Stack version pins** — **RESOLVED 2026-12-09** (story 1.1): WXT 0.21.5, React 19.3.1,
+    TypeScript 5.9.3, Vitest 5.1.2 recorded in the arch spine §Stack + deferred-decisions table.
+    Dexie not installed — deferred to story 1.2. Owner: done.
 
 ## Verify during build phases
 
 4. **OpenCode gateway from extension context:** (a) can `fetch` from the MV3 service worker set a
-   custom `User-Agent` and the `x-opencode-session` header (Go requirement)? If UA cannot be
-   overridden, Go may still accept session-header-only clients (validated clients vary); fallback
-   is pay-as-you-go, which has no session/UA requirement. (b) tool-calling fidelity through the
-   gateway's API-translation layer. (c) CORS is bypassed by `<all_urls>` host permission.
+   custom `User-Agent` and the `x-opencode-session` header (Go requirement)? **Phase 3 finding:**
+   the client sets `User-Agent` (story 1.1), but Chromium treats it as a forbidden fetch header and
+   strips it — so the Go custom-UA requirement is likely NOT met from the extension (recorded in
+   `_bmad-output/.../deferred-work.md`). Go may still accept session-header-only clients; the OpenCode
+   Pay-as-you-go preset (shipped) is the guaranteed fallback. Settle with a real-key Go call from the
+   loaded extension (hitl). (b) tool-calling fidelity through the gateway's API-translation layer
+   (epic 3). (c) CORS is bypassed by `<all_urls>` host permission.
 5. **IndexedDB availability inside the MV3 service worker** (expected: available); fallback
    `chrome.storage.local` with message trimming.
 6. **Firefox side panel:** `sidebarAction.setPanel` shim pointing at the same side-panel HTML;

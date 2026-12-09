@@ -1,0 +1,218 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createSseParser,
+  PRESETS,
+  ProviderCallError,
+  streamChatCompletion,
+  USER_AGENT,
+} from './client';
+import type { ChatMessage } from '@/types';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('PRESETS (AD-1: presets differ only by URL/headers)', () => {
+  it('uses the OpenCode Go gateway paths and session headers', () => {
+    const preset = PRESETS['opencode-go'];
+    expect(preset.chatUrl({})).toBe('https://opencode.ai/inference/go/openai/v1/chat/completions');
+    expect(preset.modelsUrl({})).toBe('https://opencode.ai/inference/go/v1/models');
+    expect(preset.authHeaders('k')).toEqual({ Authorization: 'Bearer k' });
+    expect(preset.extraHeaders?.({ sessionId: 'sess-1' })).toEqual({
+      'x-opencode-session': 'sess-1',
+      'User-Agent': USER_AGENT,
+    });
+  });
+
+  it('uses the pay-as-you-go gateway paths', () => {
+    const preset = PRESETS['opencode-paygo'];
+    expect(preset.chatUrl({})).toBe('https://opencode.ai/inference/openai/v1/chat/completions');
+    expect(preset.modelsUrl({})).toBe('https://opencode.ai/inference/v1/models');
+    expect(preset.extraHeaders).toBeUndefined();
+  });
+
+  it('uses the OpenRouter base URL', () => {
+    const preset = PRESETS.openrouter;
+    expect(preset.chatUrl({})).toBe('https://openrouter.ai/api/v1/chat/completions');
+    expect(preset.modelsUrl({})).toBe('https://openrouter.ai/api/v1/models');
+  });
+
+  it('derives custom URLs from the configured base URL', () => {
+    const preset = PRESETS.custom;
+    expect(preset.chatUrl({ baseUrl: 'https://host/v1/' })).toBe('https://host/v1/chat/completions');
+    expect(preset.modelsUrl({ baseUrl: 'https://host/v1' })).toBe('https://host/v1/models');
+    expect(() => preset.chatUrl({})).toThrow(ProviderCallError);
+    expect(preset.modelsUrl({})).toBeNull();
+  });
+});
+
+describe('createSseParser', () => {
+  it('emits events split across arbitrary chunk boundaries', () => {
+    const events: string[] = [];
+    const parser = createSseParser((data) => events.push(data));
+    parser.push('data: {"a"');
+    parser.push(':1}\n\ndata: {"b":2}\n\n');
+    parser.flush();
+    expect(events).toEqual(['{"a":1}', '{"b":2}']);
+  });
+
+  it('treats [DONE] as a normal payload and handles multi-line data blocks', () => {
+    const events: string[] = [];
+    const parser = createSseParser((data) => events.push(data));
+    parser.push('data: [DONE]\n\ndata: line1\ndata: line2\n\n');
+    parser.flush();
+    expect(events).toEqual(['[DONE]', 'line1\nline2']);
+  });
+
+  it('ignores comments, event/id fields, and CRLF line endings', () => {
+    const events: string[] = [];
+    const parser = createSseParser((data) => events.push(data));
+    parser.push(': keep-alive\r\nevent: delta\r\ndata: {"x":1}\r\n\r\n');
+    parser.flush();
+    expect(events).toEqual(['{"x":1}']);
+  });
+
+  it('flushes a trailing unterminated line', () => {
+    const events: string[] = [];
+    const parser = createSseParser((data) => events.push(data));
+    parser.push('data: {"tail":true}');
+    parser.flush();
+    expect(events).toEqual(['{"tail":true}']);
+  });
+});
+
+function sseResponse(chunks: string[], init?: { status?: number }): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(encoder.encode(chunk));
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, { status: init?.status ?? 200 });
+}
+
+const messages: ChatMessage[] = [
+  { role: 'system', content: 'You are helpful.' },
+  { role: 'user', content: 'hello' },
+];
+
+describe('streamChatCompletion', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn());
+  });
+
+  it('posts an OpenAI-compatible streaming request and forwards deltas', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      sseResponse([
+        'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"lo"}}]}\n',
+        '\ndata: [DONE]\n\n',
+      ]),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const deltas: string[] = [];
+    await streamChatCompletion({
+      preset: 'opencode-go',
+      apiKey: 'k',
+      model: 'm',
+      sessionId: 'sess-9',
+      messages,
+      onDelta: (text) => deltas.push(text),
+    });
+
+    expect(deltas).toEqual(['Hel', 'lo']);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://opencode.ai/inference/go/openai/v1/chat/completions');
+    const headers = init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe('Bearer k');
+    expect(headers['x-opencode-session']).toBe('sess-9');
+    expect(headers['User-Agent']).toBe(USER_AGENT);
+    expect(JSON.parse(init.body as string)).toEqual({
+      model: 'm',
+      messages,
+      stream: true,
+    });
+  });
+
+  it('maps an HTTP error status to a connect-step ProviderCallError with the parsed message', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ error: { message: 'bad key' } }), {
+            status: 401,
+          }),
+      ),
+    );
+
+    const promise = streamChatCompletion({
+      preset: 'openrouter',
+      apiKey: 'k',
+      model: 'm',
+      sessionId: 's',
+      messages,
+      onDelta: () => undefined,
+    });
+
+    await expect(promise).rejects.toMatchObject({
+      name: 'ProviderCallError',
+      step: 'connect',
+      message: expect.stringContaining('401'),
+    });
+    await expect(
+      streamChatCompletion({
+        preset: 'openrouter',
+        apiKey: 'k',
+        model: 'm',
+        sessionId: 's',
+        messages,
+        onDelta: () => undefined,
+      }),
+    ).rejects.toThrow(/bad key/);
+  });
+
+  it('maps a network failure to a connect-step ProviderCallError', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('down')));
+
+    await expect(
+      streamChatCompletion({
+        preset: 'openrouter',
+        apiKey: 'k',
+        model: 'm',
+        sessionId: 's',
+        messages,
+        onDelta: () => undefined,
+      }),
+    ).rejects.toMatchObject({ step: 'connect' });
+  });
+
+  it('maps a mid-stream error payload to a stream-step ProviderCallError', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse([
+          'data: {"choices":[{"delta":{"content":"Hi"}}]}\n\n',
+          'data: {"error":{"message":"overloaded"}}\n\n',
+        ]),
+      ),
+    );
+
+    const deltas: string[] = [];
+    await expect(
+      streamChatCompletion({
+        preset: 'openrouter',
+        apiKey: 'k',
+        model: 'm',
+        sessionId: 's',
+        messages,
+        onDelta: (text) => deltas.push(text),
+      }),
+    ).rejects.toMatchObject({ step: 'stream', message: 'overloaded' });
+    expect(deltas).toEqual(['Hi']);
+  });
+});

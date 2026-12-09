@@ -1,5 +1,5 @@
 <!-- bmad:context -->
-<!-- Verified 2026-12-09 against b7f7e9d. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
+<!-- Verified 2026-12-09 against the Phase 3 scaffold (story 1.1); focused refresh — run bmad-project-context for a full SHA-stamped pass. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
 
 ## browser-ai-assistant
 
@@ -16,10 +16,15 @@ Browser AI assistant extension ("VS Code for the browser"): a side-panel chat wh
 
 - Ticket tree (spec store): `_bmad-output/`; BMad runtime and config: `_bmad/`.
 - Ops docs: `_local/TODO.md`, `_local/ARCHITECTURE.md`, `_local/FOLLOWUP.md`, `_local/HANDOFF.md`.
-- Application code: none yet; the WXT scaffold lands in Phase 3 per `_local/TODO.md`.
+- Application code: WXT + React + TypeScript extension at the repo root — `entrypoints/` (`background`, `sidepanel`, `content`), `lib/` (`client`, `settings`, `platform`), and `types.ts` (shared message types).
 
 ## Running and verifying
 
-- TODO (Phase 3 scaffold): dev, test, and lint commands arrive with the WXT + Vitest project; verify them on the first `bmad-project-context` refresh after code exists.
+- `npm run dev` — WXT dev server with HMR; builds and loads the unpacked extension into a browser.
+- `npm run build` — production build to `.output/<browser>-mv3` (Chromium by default; `npm run build:firefox` for Firefox).
+- `npm test` — Vitest unit tests (`vitest run`) over `lib/`.
+- `npm run lint` — ESLint (flat config; ignores `_bmad*`, `_local/`, `.agents/`, and build output).
+- `npm run typecheck` — `tsc --noEmit`.
+- Manual load: `chrome://extensions` → Load unpacked → `.output/chrome-mv3`.
 
 <!-- /bmad:context -->

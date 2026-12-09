@@ -42,6 +42,11 @@ stable Manifest V3 APIs. Hard constraints accepted for MVP:
 | LLM client | hand-rolled OpenAI-compatible client (fetch + SSE) | one protocol covers OpenCode + OpenRouter + custom |
 | Tests/lint | Vitest + WXT template defaults | shipped with template |
 
+Pinned at the story 1.1 scaffold (2026-12-09): WXT 0.21.5, React 19.3.1, TypeScript 5.9.3, Vitest 5.1.2.
+Dexie is deferred to story 1.2 (persistence). Exact pins are recorded in the arch spine §Stack
+(authoritative). The scaffold landed: `entrypoints/` (background, sidepanel, content), `lib/`
+(client, settings, platform), `types.ts`.
+
 ## Components and data flow
 
 ```

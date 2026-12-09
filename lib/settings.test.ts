@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_SETTINGS,
+  loadSettings,
+  saveSettings,
+  SETTING_KEYS,
+  validateSettings,
+} from './settings';
+import type { AppSettings } from '@/types';
+
+class FakeStorageArea {
+  private map = new Map<string, unknown>();
+
+  async get(keys: string[] | string | null): Promise<Record<string, unknown>> {
+    const requested =
+      keys === null
+        ? [...this.map.keys()]
+        : typeof keys === 'string'
+          ? [keys]
+          : keys;
+    const result: Record<string, unknown> = {};
+    for (const key of requested) {
+      if (this.map.has(key)) {
+        result[key] = this.map.get(key);
+      }
+    }
+    return result;
+  }
+
+  async set(items: Record<string, unknown>): Promise<void> {
+    for (const [key, value] of Object.entries(items)) {
+      this.map.set(key, value);
+    }
+  }
+}
+
+const settings: AppSettings = {
+  provider: {
+    preset: 'openrouter',
+    apiKey: 'test-key',
+    model: 'test-model',
+    baseUrl: 'https://example.com/v1',
+  },
+  gate: { confirmEnabled: false },
+};
+
+beforeEach(() => {
+  vi.stubGlobal('chrome', { storage: { local: new FakeStorageArea() } });
+});
+
+describe('loadSettings', () => {
+  it('returns defaults when storage is empty', async () => {
+    await expect(loadSettings()).resolves.toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('coerces an unknown preset back to the default', async () => {
+    await chrome.storage.local.set({ [SETTING_KEYS.preset]: 'not-a-preset' });
+    const loaded = await loadSettings();
+    expect(loaded.provider.preset).toBe(DEFAULT_SETTINGS.provider.preset);
+  });
+
+  it('coerces a non-boolean gate toggle back to the default', async () => {
+    await chrome.storage.local.set({ [SETTING_KEYS.confirmEnabled]: 'yes' });
+    const loaded = await loadSettings();
+    expect(loaded.gate.confirmEnabled).toBe(DEFAULT_SETTINGS.gate.confirmEnabled);
+  });
+});
+
+describe('saveSettings / loadSettings round-trip', () => {
+  it('stores every field under the spine setting keys', async () => {
+    await saveSettings(settings);
+
+    expect(await loadSettings()).toEqual(settings);
+
+    const raw = await chrome.storage.local.get(Object.values(SETTING_KEYS));
+    expect(raw).toEqual({
+      [SETTING_KEYS.preset]: 'openrouter',
+      [SETTING_KEYS.apiKey]: 'test-key',
+      [SETTING_KEYS.model]: 'test-model',
+      [SETTING_KEYS.baseUrl]: 'https://example.com/v1',
+      [SETTING_KEYS.confirmEnabled]: false,
+    });
+  });
+});
+
+describe('validateSettings', () => {
+  it('blocks an empty key', () => {
+    const problem = validateSettings({
+      ...settings,
+      provider: { ...settings.provider, apiKey: '   ' },
+    });
+    expect(problem).toMatch(/api key/i);
+  });
+
+  it('blocks an empty model', () => {
+    const problem = validateSettings({
+      ...settings,
+      provider: { ...settings.provider, model: '' },
+    });
+    expect(problem).toMatch(/model/i);
+  });
+
+  it('blocks a custom preset without a base URL', () => {
+    const problem = validateSettings({
+      ...settings,
+      provider: { ...settings.provider, preset: 'custom', baseUrl: '' },
+    });
+    expect(problem).toMatch(/base url/i);
+  });
+
+  it('accepts a complete non-custom configuration', () => {
+    expect(validateSettings(settings)).toBeNull();
+  });
+});
