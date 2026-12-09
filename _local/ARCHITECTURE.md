@@ -1,0 +1,126 @@
+# ARCHITECTURE — Browser AI Assistant (working document)
+
+Living operational summary. The **authoritative** architecture artifact is produced in Phase 2 by
+the BMad architect agent (Winston) under `_bmad-output/` using BMad templates; this file is the
+working summary and decision record that feeds it.
+
+## Feasibility verdict
+
+**Feasible with limitations** (assessed 2026-12-09). All MVP capabilities are achievable with
+stable Manifest V3 APIs. Hard constraints accepted for MVP:
+
+1. No scripting of browser-internal pages (`chrome://`, `edge://`), Chrome Web Store, or the
+   built-in PDF viewer. `file://` needs a per-browser opt-in.
+2. Screenshots only of the visible tab (`tabs.captureVisibleTab`).
+3. Extension-driven clicks/typing are untrusted synthetic events; some sites resist them.
+4. API keys stored in `chrome.storage.local` (plaintext on disk, like local dev tools); sent only
+   to the user-chosen provider endpoint; never committed to git.
+5. MV3 service worker sleeps when idle; state persisted per message, streaming keeps it alive.
+6. Prompt injection via page content is the top real-world risk: mitigations (data/instruction
+   separation, confirmation gates) reduce but do not eliminate it.
+7. `<all_urls>` host permission triggers a broad install warning; MVP runs unpacked (no store
+   review). Publishing later increases review scrutiny.
+
+## Targets
+
+- **Chromium first** (Chrome, Edge, Brave): native side-panel API, richest surface.
+- **Firefox second**: MV3 + core APIs align; side panel via `sidebarAction` shim (verify in
+  build phase; fallback chat-in-extension-tab).
+- **Safari deferred** (different packaging; not MVP).
+
+## Stack
+
+| Piece | Choice | Why |
+|---|---|---|
+| Framework | WXT | manifest generation, entrypoints, HMR, per-browser builds, TS-first |
+| Language | TypeScript | safety across component message payloads |
+| UI | React (side panel) | small web app; streaming UIs |
+| History store | Dexie (IndexedDB) | large message volume; survives restarts |
+| Settings store | chrome.storage.local | small config: provider, key, model, toggles |
+| LLM client | hand-rolled OpenAI-compatible client (fetch + SSE) | one protocol covers OpenCode + OpenRouter + custom |
+| Tests/lint | Vitest + WXT template defaults | shipped with template |
+
+## Components and data flow
+
+```
+┌──────────────────────────── Browser ────────────────────────────┐
+│  Web page                    Extension                          │
+│  ┌────────────┐              ┌─────────────────────────────┐    │
+│  │ DOM/content│◄──read/act──►│ Content script              │    │
+│  └────────────┘              │ (page reader + actor)       │    │
+│                              └──────────────┬──────────────┘    │
+│  ┌────────────┐              ┌──────────────▼──────────────┐    │
+│  │ Side panel │◄──streaming─►│ Background service worker   │    │
+│  │ chat + set │              │ (agent core: loop, tools,   │    │
+│  │ tings      │              │  tabs, LLM client)          │    │
+│  └────────────┘              └──────────────┬──────────────┘    │
+│     History: IndexedDB ◄────────────────────┤                   │
+│     Settings/key: chrome.storage.local      │ HTTPS             │
+└─────────────────────────────────────────────┼───────────────────┘
+                                              ▼
+                        OpenCode gateway / OpenRouter / custom
+                        (user key, user model choice)
+```
+
+Turn flow: user message → background assembles context (system prompt + history w/ rolling
+summary + **fresh** page extraction, truncated to token budget) → streaming LLM call with tool
+schemas → tool calls executed (read-only auto; mutating actions gated by user confirmation,
+default ON) → results fed back → loop → final answer streamed to panel → persist to IndexedDB.
+
+Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web_search`,
+`click`, `type`, `scroll`; optional `screenshot` (vision models only; decision in FOLLOWUP).
+
+## Context, memory, token budget
+
+- Multiple persistent conversations in IndexedDB; resumable across restarts.
+- Page content re-extracted per turn; only short excerpts persisted in history.
+- Per-turn context = system prompt + rolling summary + last N turns + page extraction.
+  Summarize older messages when history ≈ 60–70% of model context; page text ≈ 6–8k tokens.
+  Thresholds configurable.
+- Cross-session per-site memory: deferred epic (architecture leaves room).
+
+## Action safety
+
+- Confirmation gate for mutating actions (default ON, toggle in settings); action log in transcript.
+- URL blocklist: never act on `chrome://`, `edge://`, Web Store, etc.
+- Page content always wrapped as data; system prompt forbids treating page text as instructions.
+
+## Providers (verified 2026-12-09 against opencode.ai docs)
+
+One OpenAI-compatible client; presets: **OpenCode**, **OpenRouter**, **Custom**.
+
+### OpenCode (primary candidate — user has Go subscription + personal API keys)
+
+- Console personal API keys (`oc_sk_...`) authenticate the gateway. Shown once at creation.
+- Base URLs: pay-as-you-go `https://opencode.ai/inference`; Go `https://opencode.ai/inference/go`.
+- Paths (every API serves every paid/Go text model; gateway translates):
+  - OpenAI Chat Completions: `{base}/openai/v1/chat/completions`
+  - OpenAI Responses: `{base}/openai/v1/responses`
+  - Anthropic Messages: `{base}/anthropic/v1/messages`
+  - Gemini: `{base}/google/v1beta/models/<model>:generateContent`
+- Models list: `GET https://opencode.ai/inference/v1/models` (Console) or
+  `GET https://opencode.ai/inference/go/v1/models` (Go).
+- Usage/limits: `GET https://opencode.ai/inference/go/v1/usage` (Bearer key).
+- **Go requirements:** stable `x-opencode-session` header per conversation (required) and a custom
+  User-Agent like `browser-ai-assistant/1.0` (not a generic SDK name). Pay-as-you-go works from
+  any client with a key. Free-tier chat models are OpenCode-only (403 elsewhere).
+- Go allowance: shared 5-hour/weekly/monthly limits per subscriber; Extra Usage falls back to
+  credit balance.
+- To verify during build (FOLLOWUP): whether extension `fetch` can set/override User-Agent;
+  tool-calling fidelity through the gateway's translation layer.
+
+### OpenRouter (equal alternative)
+
+- Base `https://openrouter.ai/api/v1`; OpenAI Chat Completions + tool calling + SSE streaming.
+- Models: `GET /models`; auth `Authorization: Bearer sk-or-...`.
+
+### Custom
+
+- Any OpenAI-compatible base URL + key + model id (covers other gateways later).
+
+Keys live only in `chrome.storage.local` at runtime; never in repo/docs.
+
+## Permissions (manifest, MVP)
+
+`tabs`, `scripting`, `storage`, `sidePanel` (Chromium) / `sidebarAction` (Firefox),
+host_permissions `<all_urls>` (page read/act + provider fetch without CORS issues).
