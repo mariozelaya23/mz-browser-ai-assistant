@@ -44,8 +44,28 @@ export interface ChatMessage {
   content: string;
 }
 
+/** Row of the Dexie `conversations` table (written only by the background, AD-6). */
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  /** ISO 8601 UTC. */
+  createdAt: string;
+  /** ISO 8601 UTC; drives the recency ordering of the switcher. */
+  updatedAt: string;
+}
+
+/** Row of the Dexie `messages` table; `id` is the auto-increment key. */
+export interface StoredMessage {
+  id?: number;
+  conversationId: string;
+  role: 'user' | 'assistant';
+  content: string;
+  /** ISO 8601 UTC. */
+  createdAt: string;
+}
+
 /** Failure envelope surfaced in the panel; raw provider bodies are never logged. */
-export type ErrorStep = 'settings' | 'connect' | 'stream' | 'unknown';
+export type ErrorStep = 'settings' | 'connect' | 'stream' | 'store' | 'unknown';
 
 export interface ProviderError {
   step: ErrorStep;
@@ -60,12 +80,20 @@ export type PanelToBackground =
       /** Conversation history before this turn (system/user/assistant). */
       history: ChatMessage[];
       text: string;
+      /** Persisted conversation this turn belongs to; `null` starts a new one. */
+      conversationId: string | null;
     }
   | {
       type: 'list_models';
       sessionId: string;
       /** Provider config from the settings form (may be unsaved). */
       provider: ProviderSettings;
+    }
+  | { type: 'conversations_list'; sessionId: string }
+  | {
+      type: 'conversation_load';
+      sessionId: string;
+      conversationId: string;
     };
 
 /** Background -> panel messages over the same port. */
@@ -74,4 +102,18 @@ export type BackgroundToPanel =
   | { type: 'stream_end'; sessionId: string }
   | { type: 'stream_error'; sessionId: string; error: ProviderError }
   | { type: 'models_result'; sessionId: string; models: string[] }
-  | { type: 'models_error'; sessionId: string; error: ProviderError };
+  | { type: 'models_error'; sessionId: string; error: ProviderError }
+  | { type: 'conversations_result'; sessionId: string; conversations: ConversationSummary[] }
+  | { type: 'conversations_error'; sessionId: string; error: ProviderError }
+  | {
+      type: 'conversation_created';
+      sessionId: string;
+      conversationId: string;
+      title: string;
+    }
+  | {
+      type: 'conversation_loaded';
+      sessionId: string;
+      conversationId: string;
+      messages: StoredMessage[];
+    };

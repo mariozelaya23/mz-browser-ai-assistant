@@ -8,6 +8,7 @@ import type {
   AppSettings,
   BackgroundToPanel,
   ChatMessage,
+  ConversationSummary,
   ProviderError,
   ProviderSettings,
 } from '@/types';
@@ -22,6 +23,9 @@ export default function App() {
   const [draft, setDraft] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<ProviderError | null>(null);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [loadingConversation, setLoadingConversation] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [models, setModels] = useState<string[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -34,6 +38,13 @@ export default function App() {
   const streamingRef = useRef(false);
   const lastSentRef = useRef<string>('');
   const listEndRef = useRef<HTMLDivElement | null>(null);
+  const activeIdRef = useRef<string | null>(null);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  const connectPortRef = useRef<(() => chrome.runtime.Port) | null>(null);
+  // Auto-resume the most recent conversation only from the mount-time list
+  // response; an explicit "New" disarms it so a late list response cannot
+  // re-bind the user to the conversation they just left.
+  const autoResumeRef = useRef(true);
 
   useEffect(() => {
     void loadSettings().then(setSettings);
@@ -46,6 +57,57 @@ export default function App() {
   useEffect(() => {
     streamingRef.current = streaming;
   }, [streaming]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
+
+  // Ask the background for the conversation list; the panel never opens Dexie
+  // itself (AD-2/AD-6) — listing and loading go through the typed port only.
+  const refreshConversations = useCallback(() => {
+    const port = portRef.current ?? connectPortRef.current?.();
+    if (!port) {
+      return;
+    }
+    try {
+      port.postMessage({ type: 'conversations_list', sessionId: sessionIdRef.current });
+    } catch {
+      // Dead port: the next interaction reconnects; the switcher stays stale.
+    }
+  }, []);
+
+  // Bind to a conversation and pull its stored history from the background.
+  // Sending stays blocked until the load resolves so a turn can never be
+  // persisted against a half-loaded transcript.
+  const requestLoad = useCallback((conversationId: string) => {
+    activeIdRef.current = conversationId;
+    setActiveId(conversationId);
+    setMessages([]);
+    setError(null);
+    setLoadingConversation(true);
+    const port = portRef.current ?? connectPortRef.current?.();
+    if (!port) {
+      setLoadingConversation(false);
+      return;
+    }
+    try {
+      port.postMessage({
+        type: 'conversation_load',
+        sessionId: sessionIdRef.current,
+        conversationId,
+      });
+    } catch {
+      setLoadingConversation(false);
+      setError({
+        step: 'connect',
+        message: 'Could not reach the assistant. Check the extension and try again.',
+      });
+    }
+  }, []);
 
   const handleMessage = useCallback((incoming: BackgroundToPanel) => {
     if (incoming.sessionId !== sessionIdRef.current) {
@@ -67,6 +129,8 @@ export default function App() {
       }
       case 'stream_end': {
         setStreaming(false);
+        // Re-request the list so `updatedAt` ordering stays fresh after a turn.
+        refreshConversations();
         break;
       }
       case 'stream_error': {
@@ -100,8 +164,47 @@ export default function App() {
         setModelsError(incoming.error.message);
         break;
       }
+      case 'conversations_result': {
+        setConversations(incoming.conversations);
+        // Auto-resume the most recent conversation only from a clean mount-time
+        // state; never clobber a transcript the user is already looking at, and
+        // never re-bind after an explicit "New".
+        const mostRecent = incoming.conversations[0];
+        if (
+          autoResumeRef.current &&
+          !activeIdRef.current &&
+          messagesRef.current.length === 0 &&
+          mostRecent
+        ) {
+          requestLoad(mostRecent.id);
+        }
+        break;
+      }
+      case 'conversations_error': {
+        // Store failures surface as a banner; the chat itself stays usable.
+        setLoadingConversation(false);
+        setError(incoming.error);
+        break;
+      }
+      case 'conversation_created': {
+        // Bind subsequent sends to the conversation the background just made.
+        activeIdRef.current = incoming.conversationId;
+        setActiveId(incoming.conversationId);
+        break;
+      }
+      case 'conversation_loaded': {
+        // Stale-load guard: apply only when this is still the active id.
+        if (incoming.conversationId !== activeIdRef.current) {
+          break;
+        }
+        setLoadingConversation(false);
+        setMessages(
+          incoming.messages.map((stored) => ({ role: stored.role, content: stored.content })),
+        );
+        break;
+      }
     }
-  }, []);
+  }, [refreshConversations, requestLoad]);
 
   // (Re)connect the background port. MV3 workers sleep, so a dropped port is
   // normal: null it out and let the next send reconnect instead of sticking.
@@ -146,6 +249,10 @@ export default function App() {
   }, [handleMessage]);
 
   useEffect(() => {
+    connectPortRef.current = connectPort;
+  }, [connectPort]);
+
+  useEffect(() => {
     connectPort();
     return () => {
       const port = portRef.current;
@@ -162,9 +269,15 @@ export default function App() {
     };
   }, [connectPort, handleMessage]);
 
+  // List prior conversations on open so the panel can resume one after a
+  // restart (E01-REQ-04).
+  useEffect(() => {
+    refreshConversations();
+  }, [refreshConversations]);
+
   const send = useCallback(() => {
     const text = draft.trim();
-    if (!text || streaming) {
+    if (!text || streaming || loadingConversation) {
       return;
     }
     setError(null);
@@ -179,6 +292,7 @@ export default function App() {
         sessionId: sessionIdRef.current,
         history: messages,
         text,
+        conversationId: activeIdRef.current,
       });
     } catch {
       // Dead port: surface the failure instead of leaving the composer stuck.
@@ -188,7 +302,18 @@ export default function App() {
         message: 'Could not reach the assistant. Check the extension and try again.',
       });
     }
-  }, [draft, messages, streaming, connectPort]);
+  }, [draft, messages, streaming, loadingConversation, connectPort]);
+
+  // Drop back to an empty transcript; the background creates the conversation
+  // on the first successful turn of this new one.
+  const startNewConversation = useCallback(() => {
+    activeIdRef.current = null;
+    setActiveId(null);
+    setMessages([]);
+    setError(null);
+    autoResumeRef.current = false;
+    setLoadingConversation(false);
+  }, []);
 
   const openSettings = useCallback(() => {
     setView('settings');
@@ -246,6 +371,36 @@ export default function App() {
         </button>
       </header>
 
+      <div className="conversation-bar">
+        <button
+          className="ghost"
+          type="button"
+          disabled={streaming}
+          onClick={startNewConversation}
+        >
+          New
+        </button>
+        <select
+          value={activeId ?? ''}
+          disabled={streaming || conversations.length === 0}
+          onChange={(event) => {
+            const id = event.target.value;
+            if (id) {
+              requestLoad(id);
+            }
+          }}
+        >
+          <option value="" disabled>
+            {conversations.length === 0 ? 'No conversations yet' : 'New conversation'}
+          </option>
+          {conversations.map((conversation) => (
+            <option key={conversation.id} value={conversation.id}>
+              {conversation.title}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {error && (
         <div className="error-banner" role="alert">
           <strong>{`Step: ${error.step}`}</strong>
@@ -295,7 +450,11 @@ export default function App() {
             }
           }}
         />
-        <button type="button" disabled={streaming || draft.trim() === ''} onClick={send}>
+        <button
+          type="button"
+          disabled={streaming || loadingConversation || draft.trim() === ''}
+          onClick={send}
+        >
           Send
         </button>
       </footer>

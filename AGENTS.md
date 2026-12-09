@@ -16,7 +16,7 @@ Browser AI assistant extension ("VS Code for the browser"): a side-panel chat wh
 
 - Ticket tree (spec store): `_bmad-output/`; BMad runtime and config: `_bmad/`.
 - Ops docs: `_local/TODO.md`, `_local/ARCHITECTURE.md`, `_local/FOLLOWUP.md`, `_local/HANDOFF.md`.
-- Application code: WXT + React + TypeScript extension at the repo root — `entrypoints/` (`background`, `sidepanel`, `content`), `lib/` (`client`, `settings`, `platform`), and `types.ts` (shared message types).
+- Application code: WXT + React + TypeScript extension at the repo root — `entrypoints/` (`background`, `sidepanel`, `content`), `lib/` (`client`, `settings`, `platform`, `db`), and `types.ts` (shared message types).
 
 ## Running and verifying
 

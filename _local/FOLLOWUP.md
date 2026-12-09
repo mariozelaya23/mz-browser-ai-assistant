@@ -20,9 +20,9 @@
 20. **Budget defaults to confirm** — max 10 tool calls/turn, 2 malformed-tool-call retries, page
     budget 6–8k tokens, summary threshold 60–70% (spine Assumptions). All configurable settings;
     sanity-check values during story 2.2. Owner: epic-page-reading build.
-21. **Stack version pins** — **RESOLVED 2026-12-09** (story 1.1): WXT 0.21.5, React 19.3.1,
-    TypeScript 5.9.3, Vitest 5.1.2 recorded in the arch spine §Stack + deferred-decisions table.
-    Dexie not installed — deferred to story 1.2. Owner: done.
+21. **Stack version pins** — **RESOLVED 2026-12-09** (story 1.1 + 1.2): WXT 0.21.5, React 19.3.1,
+    TypeScript 5.9.3, Vitest 5.1.2 recorded in the arch spine §Stack + deferred-decisions table;
+    Dexie 4.4.7 + fake-indexeddb 6.2.9 pinned at story 1.2. Owner: done.
 
 ## Verify during build phases
 
@@ -34,7 +34,9 @@
    (b) tool-calling fidelity through the gateway's API-translation layer (epic 3). (c) CORS is
    bypassed by `<all_urls>` host permission.
 5. **IndexedDB availability inside the MV3 service worker** (expected: available); fallback
-   `chrome.storage.local` with message trimming.
+   `chrome.storage.local` with message trimming. Story 1.2 (2026-12-09) ships Dexie over IndexedDB
+   in the background; availability is confirmed by the story 1.2 hitl restart demo (pending) — if a
+   restart shows no persisted conversations, switch to the fallback here.
 6. **Firefox side panel:** `sidebarAction.setPanel` shim pointing at the same side-panel HTML;
    fallback chat-in-extension-tab. Verify with a real Firefox build.
 7. **Synthetic-event resistance** on common sites; per-site workarounds are post-MVP.

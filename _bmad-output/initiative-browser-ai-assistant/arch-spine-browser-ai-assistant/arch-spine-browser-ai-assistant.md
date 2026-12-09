@@ -134,8 +134,9 @@ Deterministic background code owns every safety-critical path: confirmation-gate
 | WXT | 0.21.5 (pinned 2026-12-09, story 1.1 scaffold) |
 | React | 19.3.1 (pinned 2026-12-09, story 1.1 scaffold) |
 | TypeScript | 5.9.3 (pinned 2026-12-09, story 1.1 scaffold) |
-| Dexie | not yet installed — deferred to story 1.2 (persistence) |
+| Dexie | 4.4.7 (pinned 2026-12-09, story 1.2 persistence) |
 | Vitest | 5.1.2 (pinned 2026-12-09, shipped with the WXT scaffold) |
+| fake-indexeddb | 6.2.9 (dev, pinned 2026-12-09, story 1.2 — IndexedDB double for Vitest) |
 
 The stack is user-settled in `_local/ARCHITECTURE.md` §Stack (WXT + React + TypeScript + Dexie + Vitest; hand-rolled OpenAI-compatible client); no bake-off is needed at hobby stakes.
 
@@ -194,8 +195,8 @@ No `contract.yaml` files: at hobby stakes the code and the story Verification ta
 
 | Deferred | Owner | Revisit trigger |
 | --- | --- | --- |
-| Exact WXT/React/TS/Dexie version pins — **RESOLVED 2026-12-09** (story 1.1): WXT 0.21.5, React 19.3.1, TypeScript 5.9.3, Vitest 5.1.2 recorded in §Stack; Dexie deferred to story 1.2 | done | pins recorded; Dexie revisit at story 1.2 |
-| Dexie table shapes and message payload fields | epic-chat-core build | first chat story implementation |
+| Exact WXT/React/TS/Dexie version pins — **RESOLVED 2026-12-09** (story 1.1 + 1.2): WXT 0.21.5, React 19.3.1, TypeScript 5.9.3, Vitest 5.1.2, Dexie 4.4.7 recorded in §Stack | done | pins recorded |
+| Dexie table shapes and message payload fields — **RESOLVED 2026-12-09** (story 1.2): `conversations: 'id, updatedAt'`, `messages: '++id, conversationId'`; payloads `ConversationSummary`/`StoredMessage` in `types.ts` | done | shapes recorded in `lib/db.ts` |
 | Summary prompt, model, and budget defaults | epic-page-reading build | context-budget story implementation |
 | OpenCode `User-Agent` / `x-opencode-session` behavior from extension fetch | build phase | first real provider call (`_local/FOLLOWUP.md` #4) |
 | Firefox `sidebarAction` shim behavior | build phase | first Firefox load (`_local/FOLLOWUP.md` #6) |

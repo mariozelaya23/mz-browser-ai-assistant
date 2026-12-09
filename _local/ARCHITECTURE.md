@@ -43,9 +43,9 @@ stable Manifest V3 APIs. Hard constraints accepted for MVP:
 | Tests/lint | Vitest + WXT template defaults | shipped with template |
 
 Pinned at the story 1.1 scaffold (2026-12-09): WXT 0.21.5, React 19.3.1, TypeScript 5.9.3, Vitest 5.1.2.
-Dexie is deferred to story 1.2 (persistence). Exact pins are recorded in the arch spine §Stack
-(authoritative). The scaffold landed: `entrypoints/` (background, sidepanel, content), `lib/`
-(client, settings, platform), `types.ts`.
+Dexie 4.4.7 pinned at story 1.2 (2026-12-09), with fake-indexeddb 6.2.9 as the Vitest IndexedDB double.
+Exact pins are recorded in the arch spine §Stack (authoritative). The scaffold landed: `entrypoints/`
+(background, sidepanel, content), `lib/` (client, settings, platform, db), `types.ts`.
 
 ## Components and data flow
 
