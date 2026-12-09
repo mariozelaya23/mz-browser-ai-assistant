@@ -82,24 +82,22 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   lint, build, INV-1 grep. Quick-lens review: 4 patches applied (auto-resume/New race, send-during-load
   guard, shared row types, receipt logs), 0 deferred. Plan status `built`
   (`tickets/epic-chat-core/tickets/story-conversations-persist-and-resume-plan.md`).
-- **Hitl PENDING for story 1.2:** the restart/switch demo (reopen the panel after a browser restart →
-  prior conversations listed and resumable; two conversations switch cleanly) is the human step; it
-  also confirms IndexedDB works inside the MV3 worker (FOLLOWUP #5).
+- **Hitl PASSED (2026-12-09) for story 1.2:** closed and reopened the browser; both conversations were
+  listed in the switcher and each resumed with its own history (OKR-1 Good band: multiple
+  conversations coexist and switch cleanly). This also confirms IndexedDB works inside the MV3
+  service worker — FOLLOWUP #5 resolved, no `chrome.storage.local` fallback needed.
 
-## Next conversation: story 1.2 hitl, then story 2.1 (page reading)
+## Next conversation: story 2.1 (page reading)
 
-Story 1.2 is built, verified, and committed; its hitl restart/switch demo is the remaining human step
-(FOLLOWUP #5 confirms MV3-worker IndexedDB). After that hitl passes, build story 2.1 "Assistant
-answers from the live page" (`tickets/epic-page-reading/tickets/story-assistant-answers-from-the-live-page.md`)
-with `bmad-build`: the content-script reader + `get_page` tool + context assembly (AD-3, AD-5, AD-7).
-Do NOT build browser actions (epic 3) yet. Follow the phase rules each phase: implement → test →
-commit only if clean → update all four `_local/` docs → handoff instructions. A fresh invocation for
-the 1.2 hitl + 2.1 build:
+Story 1.2 is built, verified, hitl-confirmed, and committed (FOLLOWUP #5 resolved — MV3-worker
+IndexedDB works). Build story 2.1 "Assistant answers from the live page"
+(`tickets/epic-page-reading/tickets/story-assistant-answers-from-the-live-page.md`) with `bmad-build`:
+the content-script reader + `get_page` tool + context assembly (AD-3, AD-5, AD-7). Do NOT build
+browser actions (epic 3) yet. Follow the phase rules each phase: implement → test → commit only if
+clean → update all four `_local/` docs → handoff instructions. A fresh invocation for 2.1:
 
 > Read `_local/HANDOFF.md` and `_local/TODO.md` first. Story 1.2 (Dexie persistence + resume) is
-> built and committed; run its hitl restart/switch demo (load unpacked, restart the browser, reopen
-> the panel, confirm prior conversations list + resume and clean switching; this also confirms MV3
-> IndexedDB, FOLLOWUP #5). Then build story 2.1 "Assistant answers from the live page"
+> built, hitl-confirmed, and committed. Build story 2.1 "Assistant answers from the live page"
 > (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-page-reading/tickets/story-assistant-answers-from-the-live-page.md`)
 > using `bmad-build`. Do NOT build browser actions (epic 3) yet. Load-unpacked and real-key steps are
 > human (hitl). Follow phase rules: implement → test → commit only if clean → update all four `_local/`

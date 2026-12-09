@@ -33,10 +33,10 @@
    enforceable from the extension and is not needed; PAYG remains the no-header fallback.
    (b) tool-calling fidelity through the gateway's API-translation layer (epic 3). (c) CORS is
    bypassed by `<all_urls>` host permission.
-5. **IndexedDB availability inside the MV3 service worker** (expected: available); fallback
-   `chrome.storage.local` with message trimming. Story 1.2 (2026-12-09) ships Dexie over IndexedDB
-   in the background; availability is confirmed by the story 1.2 hitl restart demo (pending) — if a
-   restart shows no persisted conversations, switch to the fallback here.
+5. **IndexedDB availability inside the MV3 service worker** — **RESOLVED 2026-12-09 (hitl):** story
+   1.2 ships Dexie over IndexedDB in the background; after closing and reopening the browser both
+   conversations were listed and resumed with their own history, so IndexedDB works in the MV3 worker.
+   The `chrome.storage.local` fallback is not needed.
 6. **Firefox side panel:** `sidebarAction.setPanel` shim pointing at the same side-panel HTML;
    fallback chat-in-extension-tab. Verify with a real Firefox build.
 7. **Synthetic-event resistance** on common sites; per-site workarounds are post-MVP.
