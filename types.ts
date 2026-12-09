@@ -60,10 +60,18 @@ export type PanelToBackground =
       /** Conversation history before this turn (system/user/assistant). */
       history: ChatMessage[];
       text: string;
+    }
+  | {
+      type: 'list_models';
+      sessionId: string;
+      /** Provider config from the settings form (may be unsaved). */
+      provider: ProviderSettings;
     };
 
 /** Background -> panel messages over the same port. */
 export type BackgroundToPanel =
   | { type: 'stream_chunk'; sessionId: string; delta: string }
   | { type: 'stream_end'; sessionId: string }
-  | { type: 'stream_error'; sessionId: string; error: ProviderError };
+  | { type: 'stream_error'; sessionId: string; error: ProviderError }
+  | { type: 'models_result'; sessionId: string; models: string[] }
+  | { type: 'models_error'; sessionId: string; error: ProviderError };

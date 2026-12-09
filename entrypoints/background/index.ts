@@ -4,7 +4,7 @@
 // the { step, message } envelope; raw provider bodies are never logged and
 // there is no automatic retry.
 
-import { ProviderCallError, streamChatCompletion } from '@/lib/client';
+import { ProviderCallError, listModels, streamChatCompletion } from '@/lib/client';
 import { loadSettings } from '@/lib/settings';
 import { setPanelBehaviorOnActionClick } from '@/lib/platform';
 import type {
@@ -32,6 +32,9 @@ export default defineBackground(() => {
         console.log('[background] chat_send received');
         controller = new AbortController();
         void handleChatSend(port, message, controller.signal);
+      } else if (message.type === 'list_models') {
+        console.log('[background] list_models received');
+        void handleListModels(port, message);
       }
     });
   });
@@ -88,4 +91,30 @@ function toProviderError(error: unknown): ProviderError {
     step: 'unknown',
     message: 'Unexpected background error while contacting the provider.',
   };
+}
+
+async function handleListModels(
+  port: chrome.runtime.Port,
+  message: Extract<PanelToBackground, { type: 'list_models' }>,
+): Promise<void> {
+  const post = (out: BackgroundToPanel): void => {
+    try {
+      port.postMessage(out);
+    } catch {
+      // Panel disconnected: drop the result.
+    }
+  };
+  try {
+    const models = await listModels({
+      preset: message.provider.preset,
+      apiKey: message.provider.apiKey,
+      baseUrl: message.provider.baseUrl,
+      sessionId: message.sessionId,
+    });
+    post({ type: 'models_result', sessionId: message.sessionId, models });
+  } catch (error) {
+    const providerError = toProviderError(error);
+    console.error('[background] models list failed:', providerError.step, '-', providerError.message);
+    post({ type: 'models_error', sessionId: message.sessionId, error: providerError });
+  }
 }

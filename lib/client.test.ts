@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createSseParser,
+  listModels,
   PRESETS,
   ProviderCallError,
   streamChatCompletion,
@@ -214,5 +215,39 @@ describe('streamChatCompletion', () => {
       }),
     ).rejects.toMatchObject({ step: 'stream', message: 'overloaded' });
     expect(deltas).toEqual(['Hi']);
+  });
+});
+
+describe('listModels', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn());
+  });
+
+  it('fetches and parses model ids from the preset models endpoint', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: [{ id: 'model-a' }, { id: 'model-b' }] }), {
+        status: 200,
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const models = await listModels({ preset: 'opencode-go', apiKey: 'k', sessionId: 's' });
+
+    expect(models).toEqual(['model-a', 'model-b']);
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toBe('https://opencode.ai/inference/go/v1/models');
+  });
+
+  it('maps a non-OK response to a connect-step error', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 500 })));
+    await expect(listModels({ preset: 'openrouter', apiKey: 'k' })).rejects.toMatchObject({
+      step: 'connect',
+    });
+  });
+
+  it('throws a settings error when the preset has no models endpoint', async () => {
+    await expect(listModels({ preset: 'custom', apiKey: 'k' })).rejects.toMatchObject({
+      step: 'settings',
+    });
   });
 });

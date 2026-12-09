@@ -236,6 +236,46 @@ export async function streamChatCompletion(options: StreamChatOptions): Promise<
   }
 }
 
+export interface ListModelsOptions {
+  preset: ProviderPreset;
+  apiKey: string;
+  baseUrl?: string;
+  sessionId?: string;
+}
+
+/** Fetches the preset's model ids from its OpenAI-compatible `/models` endpoint. */
+export async function listModels(options: ListModelsOptions): Promise<string[]> {
+  const preset = PRESETS[options.preset];
+  const url = preset.modelsUrl({ baseUrl: options.baseUrl });
+  if (!url) {
+    throw new ProviderCallError('settings', `${preset.label} does not publish a models list.`);
+  }
+  const headers: Record<string, string> = {
+    ...preset.authHeaders(options.apiKey),
+    ...preset.extraHeaders?.({ sessionId: options.sessionId ?? '' }),
+  };
+  let response: Response;
+  try {
+    response = await fetch(url, { method: 'GET', headers });
+  } catch {
+    throw new ProviderCallError('connect', `Could not reach ${preset.label} to load models.`);
+  }
+  if (!response.ok) {
+    const detail = await extractProviderErrorMessage(response);
+    throw new ProviderCallError(
+      'connect',
+      `${preset.label} returned HTTP ${response.status}${detail ? `: ${detail}` : ''} while loading models.`,
+    );
+  }
+  const body = (await response.json()) as { data?: Array<{ id?: unknown }> };
+  const models = Array.isArray(body.data)
+    ? body.data
+        .map((entry) => entry?.id)
+        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+    : [];
+  return models;
+}
+
 /**
  * Pulls a human-readable message out of an error response without logging the
  * raw body: only a parsed `error.message` / `message` string is surfaced.

@@ -175,6 +175,17 @@ button.ghost {
   font-weight: 400;
 }
 
+.model-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.model-row select {
+  flex: 1;
+  min-width: 0;
+}
+
 .settings-footer {
   padding: 10px 12px;
   border-top: 1px solid #e2e2e7;

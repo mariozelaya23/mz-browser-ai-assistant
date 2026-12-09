@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PROVIDER_PRESETS, type AppSettings, type ProviderPreset } from '@/types';
+import { PROVIDER_PRESETS, type AppSettings, type ProviderPreset, type ProviderSettings } from '@/types';
 
 interface PresetLabel {
   id: ProviderPreset;
@@ -16,11 +16,24 @@ const PRESET_LABELS: PresetLabel[] = [
 interface SettingsFormProps {
   initial: AppSettings;
   error: string | null;
+  models: string[];
+  modelsLoading: boolean;
+  modelsError: string | null;
+  onLoadModels: (provider: ProviderSettings) => void;
   onSave: (settings: AppSettings) => void | Promise<void>;
   onCancel: () => void;
 }
 
-export default function SettingsForm({ initial, error, onSave, onCancel }: SettingsFormProps) {
+export default function SettingsForm({
+  initial,
+  error,
+  models,
+  modelsLoading,
+  modelsError,
+  onLoadModels,
+  onSave,
+  onCancel,
+}: SettingsFormProps) {
   const [preset, setPreset] = useState<ProviderPreset>(initial.provider.preset);
   const [apiKey, setApiKey] = useState(initial.provider.apiKey);
   const [model, setModel] = useState(initial.provider.model);
@@ -82,11 +95,44 @@ export default function SettingsForm({ initial, error, onSave, onCancel }: Setti
         </label>
 
         <label>
-          Model id
+          Model
+          <span className="model-row">
+            <select
+              value={models.includes(model) ? model : ''}
+              disabled={models.length === 0 || modelsLoading}
+              onChange={(event) => setModel(event.target.value)}
+            >
+              <option value="" disabled>
+                {models.length === 0 ? 'Load models to pick' : 'Select a model'}
+              </option>
+              {models.map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={modelsLoading || !apiKey.trim()}
+              onClick={() => onLoadModels({ preset, apiKey, model, baseUrl })}
+            >
+              {modelsLoading ? 'Loading…' : 'Load models'}
+            </button>
+          </span>
+        </label>
+
+        {modelsError && (
+          <div className="error-banner" role="alert">
+            <span>{modelsError}</span>
+          </div>
+        )}
+
+        <label>
+          Model id (or type manually)
           <input
             type="text"
             value={model}
-            placeholder="e.g. gpt-4o-mini"
+            placeholder="e.g. deepseek-v4.1-flash"
             onChange={(event) => setModel(event.target.value)}
           />
         </label>

@@ -9,6 +9,7 @@ import type {
   BackgroundToPanel,
   ChatMessage,
   ProviderError,
+  ProviderSettings,
 } from '@/types';
 import SettingsForm from './SettingsForm';
 
@@ -22,6 +23,9 @@ export default function App() {
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<ProviderError | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [models, setModels] = useState<string[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
 
   // Stable uuid per side-panel session (OpenCode Go `x-opencode-session`).
   const sessionIdRef = useRef<string>(crypto.randomUUID());
@@ -83,6 +87,17 @@ export default function App() {
           return next;
         });
         setDraft(lastSentRef.current);
+        break;
+      }
+      case 'models_result': {
+        setModels(incoming.models);
+        setModelsLoading(false);
+        setModelsError(null);
+        break;
+      }
+      case 'models_error': {
+        setModelsLoading(false);
+        setModelsError(incoming.error.message);
         break;
       }
     }
@@ -192,11 +207,30 @@ export default function App() {
     setView('chat');
   }, []);
 
+  const handleLoadModels = useCallback(
+    (provider: ProviderSettings) => {
+      setModelsLoading(true);
+      setModelsError(null);
+      const port = portRef.current ?? connectPort();
+      try {
+        port.postMessage({ type: 'list_models', sessionId: sessionIdRef.current, provider });
+      } catch {
+        setModelsLoading(false);
+        setModelsError('Could not reach the assistant. Check the extension and try again.');
+      }
+    },
+    [connectPort],
+  );
+
   if (view === 'settings' && settings) {
     return (
       <SettingsForm
         initial={settings}
         error={settingsError}
+        models={models}
+        modelsLoading={modelsLoading}
+        modelsError={modelsError}
+        onLoadModels={handleLoadModels}
         onSave={handleSaveSettings}
         onCancel={() => setView('chat')}
       />
