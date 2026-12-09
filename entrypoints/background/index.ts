@@ -29,6 +29,7 @@ export default defineBackground(() => {
     });
     port.onMessage.addListener((message: PanelToBackground) => {
       if (message.type === 'chat_send') {
+        console.log('[background] chat_send received');
         controller = new AbortController();
         void handleChatSend(port, message, controller.signal);
       }
@@ -73,7 +74,9 @@ async function handleChatSend(
     });
     post({ type: 'stream_end', sessionId: message.sessionId });
   } catch (error) {
-    post({ type: 'stream_error', sessionId: message.sessionId, error: toProviderError(error) });
+    const providerError = toProviderError(error);
+    console.error('[background] provider call failed:', providerError.step, '-', providerError.message);
+    post({ type: 'stream_error', sessionId: message.sessionId, error: providerError });
   }
 }
 

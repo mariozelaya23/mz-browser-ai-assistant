@@ -88,6 +88,7 @@ context:
 - Verification all green on final state: `tsc --noEmit` clean; `vitest` 20/20; `eslint` clean; `wxt build` -> `.output/chrome-mv3` (manifest: storage/sidePanel/tabs/scripting + `<all_urls>`, side_panel + background + content script); INV-1 grep `oc_sk_\w+|sk-or-\w+` no hits in source.
 - Matrix audit: E01-REQ-01 (settings round-trip + validation tests), E01-REQ-02 (client streaming-deltas test), E01-REQ-03 (client 401/connect + mid-stream error tests; draft preservation + no-retry by code inspection + hitl), INV-1 (grep + Bearer-header assertions) — all covering tests ran and passed.
 - Dexie intentionally not installed (story 1.2). Docs/pins/AGENTS refresh pending at phase close.
+- 2026-12-09 (hitl fix, post-build): the demo stuck on the streaming indicator after an MV3 worker sleep — `onDisconnect` left a dead port in `portRef` and `send()` posted to it unguarded, so `chat_send` never reached the background. Fixed: `connectPort()` reconnects on demand, `send()` reconnects a dead port and guards `postMessage`, disconnect only raises an error when a stream was in flight; added worker-console diagnostics in the background (step/message only, no raw bodies).
 
 ## Plan Change Log
 

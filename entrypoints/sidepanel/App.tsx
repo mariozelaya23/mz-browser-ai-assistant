@@ -26,6 +26,8 @@ export default function App() {
   // Stable uuid per side-panel session (OpenCode Go `x-opencode-session`).
   const sessionIdRef = useRef<string>(crypto.randomUUID());
   const portRef = useRef<chrome.runtime.Port | null>(null);
+  const disconnectHandlerRef = useRef<(() => void) | null>(null);
+  const streamingRef = useRef(false);
   const lastSentRef = useRef<string>('');
   const listEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -38,73 +40,112 @@ export default function App() {
   }, [messages]);
 
   useEffect(() => {
+    streamingRef.current = streaming;
+  }, [streaming]);
+
+  const handleMessage = useCallback((incoming: BackgroundToPanel) => {
+    if (incoming.sessionId !== sessionIdRef.current) {
+      return;
+    }
+    switch (incoming.type) {
+      case 'stream_chunk': {
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          if (last?.role === 'assistant') {
+            return [
+              ...prev.slice(0, -1),
+              { role: 'assistant', content: last.content + incoming.delta },
+            ];
+          }
+          return [...prev, { role: 'assistant', content: incoming.delta }];
+        });
+        break;
+      }
+      case 'stream_end': {
+        setStreaming(false);
+        break;
+      }
+      case 'stream_error': {
+        setStreaming(false);
+        setError(incoming.error);
+        // Drop the failed turn — a partial assistant bubble if deltas streamed,
+        // then the user message — and keep its draft in the input (E01-REQ-03).
+        setMessages((prev) => {
+          let next = prev;
+          const last = next[next.length - 1];
+          if (last?.role === 'assistant') {
+            next = next.slice(0, -1);
+          }
+          const beforeLast = next[next.length - 1];
+          if (beforeLast?.role === 'user') {
+            next = next.slice(0, -1);
+          }
+          return next;
+        });
+        setDraft(lastSentRef.current);
+        break;
+      }
+    }
+  }, []);
+
+  // (Re)connect the background port. MV3 workers sleep, so a dropped port is
+  // normal: null it out and let the next send reconnect instead of sticking.
+  const connectPort = useCallback((): chrome.runtime.Port => {
+    const stale = portRef.current;
+    if (stale) {
+      try {
+        stale.onMessage.removeListener(handleMessage);
+        if (disconnectHandlerRef.current) {
+          stale.onDisconnect.removeListener(disconnectHandlerRef.current);
+        }
+        stale.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+      portRef.current = null;
+      disconnectHandlerRef.current = null;
+    }
     const port = chrome.runtime.connect({ name: 'chat' });
     portRef.current = port;
-
-    const handleMessage = (incoming: BackgroundToPanel) => {
-      if (incoming.sessionId !== sessionIdRef.current) {
-        return;
-      }
-      switch (incoming.type) {
-        case 'stream_chunk': {
-          setMessages((prev) => {
-            const last = prev[prev.length - 1];
-            if (last?.role === 'assistant') {
-              return [
-                ...prev.slice(0, -1),
-                { role: 'assistant', content: last.content + incoming.delta },
-              ];
-            }
-            return [...prev, { role: 'assistant', content: incoming.delta }];
-          });
-          break;
-        }
-        case 'stream_end': {
-          setStreaming(false);
-          break;
-        }
-        case 'stream_error': {
-          setStreaming(false);
-          setError(incoming.error);
-          // Drop the failed turn — a partial assistant bubble if deltas streamed,
-          // then the user message — and keep its draft in the input (E01-REQ-03).
-          setMessages((prev) => {
-            let next = prev;
-            const last = next[next.length - 1];
-            if (last?.role === 'assistant') {
-              next = next.slice(0, -1);
-            }
-            const beforeLast = next[next.length - 1];
-            if (beforeLast?.role === 'user') {
-              next = next.slice(0, -1);
-            }
-            return next;
-          });
-          setDraft(lastSentRef.current);
-          break;
-        }
-      }
-    };
-
-    const handleDisconnect = () => {
-      // The worker died or the port dropped mid-stream: reset the UI so the
-      // composer is not stuck in the streaming state (E01-REQ-02/03).
-      setStreaming(false);
-      setError({
-        step: 'connect',
-        message: 'Connection to the assistant was lost. Check your provider settings and try again.',
-      });
-    };
-
     port.onMessage.addListener(handleMessage);
-    port.onDisconnect.addListener(handleDisconnect);
-    return () => {
-      port.onMessage.removeListener(handleMessage);
-      port.onDisconnect.removeListener(handleDisconnect);
-      port.disconnect();
+    const onDisconnect = () => {
+      if (portRef.current !== port) {
+        return; // intentional teardown, not a real drop
+      }
       portRef.current = null;
+      disconnectHandlerRef.current = null;
+      const wasStreaming = streamingRef.current;
+      setStreaming(false);
+      // An idle worker sleep is routine in MV3; only surface an error when a
+      // stream was actually in flight and its reply was lost.
+      if (wasStreaming) {
+        setError({
+          step: 'connect',
+          message: 'Connection to the assistant was lost. Check your provider settings and try again.',
+        });
+      }
     };
-  }, []);
+    disconnectHandlerRef.current = onDisconnect;
+    port.onDisconnect.addListener(onDisconnect);
+    return port;
+  }, [handleMessage]);
+
+  useEffect(() => {
+    connectPort();
+    return () => {
+      const port = portRef.current;
+      portRef.current = null;
+      disconnectHandlerRef.current = null;
+      if (port) {
+        try {
+          port.onMessage.removeListener(handleMessage);
+          port.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    };
+  }, [connectPort, handleMessage]);
 
   const send = useCallback(() => {
     const text = draft.trim();
@@ -116,13 +157,23 @@ export default function App() {
     setMessages((prev) => [...prev, { role: 'user', content: text }]);
     setDraft('');
     setStreaming(true);
-    portRef.current?.postMessage({
-      type: 'chat_send',
-      sessionId: sessionIdRef.current,
-      history: messages,
-      text,
-    });
-  }, [draft, messages, streaming]);
+    const port = portRef.current ?? connectPort();
+    try {
+      port.postMessage({
+        type: 'chat_send',
+        sessionId: sessionIdRef.current,
+        history: messages,
+        text,
+      });
+    } catch {
+      // Dead port: surface the failure instead of leaving the composer stuck.
+      setStreaming(false);
+      setError({
+        step: 'connect',
+        message: 'Could not reach the assistant. Check the extension and try again.',
+      });
+    }
+  }, [draft, messages, streaming, connectPort]);
 
   const openSettings = useCallback(() => {
     setView('settings');
