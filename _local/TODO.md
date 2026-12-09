@@ -19,14 +19,21 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
 |---|-------|-------|---------------|--------|
 | 0 | Prerequisites | Node 22+, npm, Git, uv present | All four verified | **done** (node v22.13.0, npm 11.21.3, git 2.47.1, uv 0.7.19) |
 | 1 | Bootstrap | git init; BMad V7 skills (core-tools + method) installed; `bmad setup`; `_local/` docs; first commit | Repo initialized, BMad setup `current: true`, docs committed | **done** (2026-12-09) |
-| 2 | BMad planning | `bmad-project-context` (AGENTS.md, deferred from Phase 1); initiative spec, architecture doc, epic/story tickets in `_bmad-output/` | User reviews and approves planning artifacts | **pending — next** |
-| 3 | Scaffold | WXT + React + TypeScript extension project; deps (dexie); side panel + background + content script entrypoints skeleton | `npm run dev` builds; extension loads unpacked in Chrome | pending (after Phase 2 approval) |
-| 4 | MVP stories | Per Phase 2 tickets: agent core + OpenAI-compatible LLM client (OpenCode & OpenRouter presets); side-panel chat UI + settings; page reader; browser actions (navigate/open tab/search/click/type/scroll) + confirmation gate | Each story verified end-to-end per its acceptance criteria | pending |
+| 2 | BMad planning | `bmad-project-context` (AGENTS.md, deferred from Phase 1); initiative spec, architecture doc, epic/story tickets in `_bmad-output/` | User reviews and approves planning artifacts | **done** (2026-12-09 — artifacts committed; exit = user approval, next conversation) |
+| 3 | Scaffold | WXT + React + TypeScript extension project; deps (dexie); side panel + background + content script entrypoints skeleton — folds into story 1.1 (`epic-chat-core`) | `npm run dev` builds; extension loads unpacked in Chrome | pending (after Phase 2 approval) |
+| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 7 stories (chat core → page reading → browser actions); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | pending |
 | 5 | Verify & document | typecheck, tests, lint; manual test checklist; usage docs; Firefox load check | Clean build + checklist passed; docs updated | pending |
 
 ## Notes
 
 - Phase 1 also answered the OpenCode API question: **usable directly** (see `ARCHITECTURE.md`
   §Providers). OpenRouter remains an equal alternative, not a fallback.
-- Open decisions carried into Phase 2 (see `FOLLOWUP.md`): screenshot tool in/out, search engine
-  default (DuckDuckGo proposed), Firefox shim verification.
+- Phase 2 resolved all three open decisions (2026-12-09, user-confirmed): screenshot tool
+  **included, vision-gated**; DuckDuckGo **default** for web_search; AGENTS.md **created**
+  (seeded from these docs, no extra rules). See `FOLLOWUP.md` for what remains.
+- Phase 2 artifacts (all in `_bmad-output/initiative-browser-ai-assistant/`): initiative spec,
+  arch spine (`arch-spine-browser-ai-assistant/`), 3 epics + 7 stories under `tickets/`.
+  Active initiative is set in `_bmad/custom/config.user.toml` (gitignored, local state).
+- Phase 3 note: the TODO's old "scaffold" scope now lives inside story 1.1
+  (`epic-chat-core/tickets/story-first-streamed-conversation.md`) — build it with `bmad-build`,
+  no separate scaffold phase work.

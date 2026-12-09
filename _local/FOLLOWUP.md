@@ -1,14 +1,26 @@
 # FOLLOWUP — open questions, risks, deferred work
 
-## Open decisions (resolve in Phase 2 or at first use)
+## Open decisions — ALL RESOLVED (Phase 2, 2026-12-09, user-confirmed)
 
-1. **Screenshot tool** — include in MVP as an optional tool (only useful with vision models), or
-   skip? Not answered by user yet; proposed default: include, disabled unless the selected model
-   supports vision.
-2. **Search engine default** for `web_search` — proposed DuckDuckGo (`https://duckduckgo.com/?q=`),
-   configurable later. `chrome.search` API is Chrome-only, so URL search is the cross-browser path.
-3. **`bmad-project-context` (AGENTS.md)** — deferred from Phase 1 to Phase 2 (repo has no code
-   yet; planning is where AGENTS.md gains substance). Must not be dropped.
+1. **Screenshot tool** — **RESOLVED: included**, as an optional tool offered only when the selected
+   model supports vision (story 3.3, E03-REQ-10/11). Decision recorded in the initiative Notes.
+2. **Search engine default** for `web_search` — **RESOLVED: DuckDuckGo** (`https://duckduckgo.com/?q=`),
+   configurable via `search.engine`; opens the results URL in a tab (story 3.1, E03-REQ-06).
+   Decision recorded in the initiative Notes.
+3. **`bmad-project-context` (AGENTS.md)** — **RESOLVED: done in Phase 2.** `AGENTS.md` created at
+   repo root (managed block, verified against b7f7e9d); user brought no extra rules. Re-run after
+   the Phase 3 scaffold to replace the commands TODO with real ones.
+
+## New follow-ups from Phase 2 planning
+
+19. **Vision-support detection** — story 3.3 assumes a per-model vision flag in preset data (no
+    runtime probe); confirm at build whether provider model lists expose capability, else keep the
+    manual flag. Owner: epic-browser-actions build.
+20. **Budget defaults to confirm** — max 10 tool calls/turn, 2 malformed-tool-call retries, page
+    budget 6–8k tokens, summary threshold 60–70% (spine Assumptions). All configurable settings;
+    sanity-check values during story 2.2. Owner: epic-page-reading build.
+21. **Stack version pins** — record exact WXT/React/TS/Dexie versions in the arch spine at the
+    first scaffold run (spine deferred-decisions table). Owner: Phase 3 / story 1.1.
 
 ## Verify during build phases
 

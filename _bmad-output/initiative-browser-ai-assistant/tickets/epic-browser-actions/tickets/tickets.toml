@@ -1,0 +1,50 @@
+# Agreed children of epic-browser-actions, in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Navigation, tabs, and search behind the confirmation gate"
+description = "The gate machinery plus navigate, open_tab, web_search (DuckDuckGo default), list_tabs, and switch_tab: mutating tools prompt in the panel, declines are logged, and blocked URLs are refused."
+verify = "'Open a new tab and search for X' prompts, then opens DuckDuckGo results on confirm; a decline logs without opening a tab; navigate to a chrome:// URL is refused with a logged reason."
+covers = ["E03-REQ-01", "E03-REQ-02", "E03-REQ-03", "E03-REQ-04", "E03-REQ-05", "E03-REQ-06", "E03-REQ-09"]
+okrs = ["OKR-3"]
+invariants = ["INV-2", "INV-4"]
+context = ["_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md", "_local/ARCHITECTURE.md"]
+after = ["epic-page-reading"]
+hitl = false
+risk = "medium"
+refine = true
+references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-4, AD-7)", "safety — _local/ARCHITECTURE.md (section Action safety)"]
+
+[[entry]]
+id = 2
+type = "story"
+title = "Click, type, and scroll on the page"
+description = "The content-script actor: click and type dispatch synthetic events on resolved elements and scroll moves the page or an element — all behind the confirmation gate from S1."
+verify = "A gated click navigates, a gated type fills a search box, a gated scroll moves the viewport; each executed action appears in the transcript log."
+covers = ["E03-REQ-07", "E03-REQ-08"]
+okrs = ["OKR-3"]
+invariants = ["INV-2", "INV-4"]
+context = ["_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-4, AD-7)", "limits — _local/ARCHITECTURE.md (feasibility constraint 3: untrusted synthetic events)"]
+notes = ["Synthetic-event resistance on some sites is an accepted MVP limitation (FOLLOWUP item 7)."]
+
+[[entry]]
+id = 3
+type = "story"
+title = "Vision-gated screenshots"
+description = "The optional screenshot tool captures the visible tab for vision-capable models only; non-vision models never see it in the tool schema list."
+verify = "With a vision model, 'what do you see' captures and describes the visible tab; with a non-vision model the screenshot tool is absent from the schemas sent to the model."
+covers = ["E03-REQ-10", "E03-REQ-11"]
+okrs = []
+invariants = []
+context = ["_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md"]
+after = ["epic-page-reading"]
+hitl = false
+risk = "low"
+refine = true
+references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-7, capability-tier routing)", "decision — _bmad-output/initiative-browser-ai-assistant/initiative-browser-ai-assistant.md (Notes, 2026-12-09)"]

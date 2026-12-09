@@ -1,0 +1,34 @@
+# Agreed children of epic-chat-core, in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "First streamed conversation from the side panel"
+description = "A loadable extension skeleton with provider settings and a chat panel: Mario enters his key, picks a preset and model, and gets a streamed reply. The WXT scaffold and dependencies land here."
+verify = "With a real provider key saved, a message sent from the side panel streams a complete reply; an invalid key shows an error without losing the draft."
+covers = ["E01-REQ-01", "E01-REQ-02", "E01-REQ-03"]
+okrs = []
+invariants = ["INV-1"]
+context = ["_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md", "_local/ARCHITECTURE.md"]
+after = []
+hitl = true
+risk = "medium"
+refine = true
+references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-1, AD-2, AD-6, AD-8)", "providers — _local/ARCHITECTURE.md (section Providers)"]
+notes = ["A person loads the unpacked extension in Chromium and supplies a real provider key (hitl)."]
+
+[[entry]]
+id = 2
+type = "story"
+title = "Conversations persist and resume across restarts"
+description = "Chat history lives in IndexedDB: prior conversations are listed in the panel and resume with full history after a browser restart."
+verify = "After restarting the browser, the panel lists the prior conversation and reopening it shows the full history."
+covers = ["E01-REQ-04"]
+okrs = ["OKR-1"]
+invariants = ["INV-1"]
+context = ["_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md"]
+after = [1]
+hitl = false
+risk = "low"
+refine = true
+references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-6)"]

@@ -1,0 +1,28 @@
+# Agreed children of initiative-browser-ai-assistant, in build order.
+# Table order is build order; `id` is permanent, never reused.
+
+[[epic]]
+id = 1
+slug = "epic-chat-core"
+title = "Chat with the assistant from the side panel"
+description = "A streamed conversation with the configured provider works end-to-end in the side panel, and conversations survive browser restarts."
+covers = ["CAP-1"]
+okrs = ["OKR-1"]
+
+[[epic]]
+id = 2
+slug = "epic-page-reading"
+title = "The assistant reads and answers from the active page"
+description = "Questions about the live page are answered from a fresh per-turn extraction, within the model's context budget."
+covers = ["CAP-2"]
+okrs = ["OKR-2"]
+after = [{ epic = 1, needs = "the streaming chat core" }]
+
+[[epic]]
+id = 3
+slug = "epic-browser-actions"
+title = "The assistant acts on the browser behind confirmation gates"
+description = "Navigate, open-tab, web-search, click, type, scroll, and vision-gated screenshot run only after explicit user confirmation, with declines and blocked URLs logged."
+covers = ["CAP-3"]
+okrs = ["OKR-3"]
+after = [{ epic = 2, needs = "the tool-execution loop introduced by get_page" }]

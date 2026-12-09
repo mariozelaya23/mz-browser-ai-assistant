@@ -1,0 +1,33 @@
+# Agreed children of epic-page-reading, in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "The assistant answers from the live page"
+description = "A content-script page reader feeds fresh per-turn extraction into context and the tool-execution loop runs its first tool (get_page): Mario asks what the page is about and gets a grounded answer."
+verify = "On three seed pages, 'what is this page about' is answered correctly from live content; on a chrome:// tab the assistant says page content is unavailable and the turn continues."
+covers = ["E02-REQ-01", "E02-REQ-02", "E02-REQ-03", "E02-REQ-06"]
+okrs = ["OKR-2"]
+invariants = ["INV-3", "INV-4"]
+context = ["_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md", "_local/ARCHITECTURE.md"]
+after = ["epic-chat-core"]
+hitl = false
+risk = "medium"
+refine = true
+references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-3, AD-5, AD-7)", "context — _local/ARCHITECTURE.md (section Context, memory, token budget)"]
+
+[[entry]]
+id = 2
+type = "story"
+title = "Long conversations stay within the context budget"
+description = "Page text truncates to the token budget, older messages roll into a summary at the configured threshold, and the tool-call cap stops runaway loops with a partial report."
+verify = "A synthetic long conversation triggers the summary at threshold; an oversized page truncates to budget; a forced tool loop stops at the cap with partial results reported."
+covers = ["E02-REQ-04", "E02-REQ-05", "E02-REQ-07"]
+okrs = ["OKR-2"]
+invariants = ["INV-3"]
+context = ["_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md"]
+after = [1]
+hitl = false
+risk = "low"
+refine = true
+references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-5, Assumptions)"]

@@ -1,8 +1,10 @@
 # ARCHITECTURE — Browser AI Assistant (working document)
 
-Living operational summary. The **authoritative** architecture artifact is produced in Phase 2 by
-the BMad architect agent (Winston) under `_bmad-output/` using BMad templates; this file is the
-working summary and decision record that feeds it.
+Living operational summary. The **authoritative** architecture artifact was produced in Phase 2
+(2026-12-09) by the BMad architect flow: `_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md`
+(arch-spine template, status final — AD-1..AD-8, contract index, capability map, deferred
+decisions). This file remains the working summary and decision record that fed it; where they
+disagree, the arch spine wins and this file gets corrected.
 
 ## Feasibility verdict
 
@@ -124,3 +126,16 @@ Keys live only in `chrome.storage.local` at runtime; never in repo/docs.
 
 `tabs`, `scripting`, `storage`, `sidePanel` (Chromium) / `sidebarAction` (Firefox),
 host_permissions `<all_urls>` (page read/act + provider fetch without CORS issues).
+
+## Phase 2 decisions recorded (2026-12-09)
+
+- Screenshot tool: **included**, offered only when the selected model supports vision
+  (vision support = per-model flag in preset data, build-time confirmation flagged in story 3.3).
+- web_search default engine: **DuckDuckGo** (`https://duckduckgo.com/?q=`), configurable via
+  `search.engine`; it opens the results URL in a tab (cross-browser, no parsing).
+- Gated action set: exactly navigate, open_tab, web_search, click, type, scroll;
+  list_tabs/switch_tab auto-execute (non-mutating).
+- Architecture knobs defaulting at build (assumptions in the spine): max 10 tool calls/turn,
+  2 malformed-tool-call retries, page budget 6–8k tokens, summary threshold 60–70% of context.
+- Epic/story tree: 3 epics (chat core → page reading → browser actions), 7 stories; story 1.1
+  folds in the WXT scaffold. Full contracts live in `_bmad-output/`, not here.
