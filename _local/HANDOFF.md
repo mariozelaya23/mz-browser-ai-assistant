@@ -29,7 +29,7 @@ Mario Zelaya / mariozelaya23@gmail.com).
 
 Node v22.13.0 · npm 11.21.3 · git 2.47.1 · uv 0.7.19 · Windows (PowerShell 5.1) · Kilo CLI.
 
-## State after Phase 3 (story 1.1 built, committed 2026-12-09)
+## State after Phase 3 (story 1.1 built + hitl-verified, 2026-12-09)
 
 Phase 1 (commit `b7f7e9d`): git init; BMad V7 installed; `bmad setup`; `_local/` docs.
 Phase 2 (commit `70ab51d`): all planning artifacts produced, validated, and **approved by the user**.
@@ -65,18 +65,15 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   (`tickets/epic-chat-core/tickets/story-first-streamed-conversation-plan.md`). Quick-lens review:
   3 patches applied (mid-stream failure cleanup, port-disconnect abort + UI reset, trim-on-save),
   1 deferred (OpenCode Go `User-Agent` — Chromium strips it; `deferred-work.md` + FOLLOWUP #4).
-- **Hitl pending (user):** load the unpacked extension in Chrome and run the real-key streaming demo
-  (valid key → token-by-token reply; invalid key → error + preserved draft) — story 1.1's acceptance
-  verification and Phase 3's exit criterion.
+- **Hitl PASSED (2026-12-09):** loaded unpacked in Chrome; a real OpenCode Go key streamed a reply
+  end-to-end after selecting the model slug from the settings model picker. Story 1.1 acceptance
+  verified; Phase 3 exit met. Two post-build fixes landed: MV3 port reconnect (`6897d92`) and the
+  settings model picker (`5de6700`).
 
-## Next conversation: hitl demo of 1.1 → story 1.2 (Dexie persistence)
+## Next conversation: story 1.2 (Dexie persistence)
 
-First: the user loads the unpacked extension (`chrome://extensions` → Load unpacked →
-`.output/chrome-mv3`), opens the side panel, saves a provider preset + real key + model, and sends a
-message to confirm streamed replies and the invalid-key error path (story 1.1 hitl / Phase 3 exit).
-If the demo surfaces a defect, fix it through `bmad-build` before moving on.
-
-Then build story 1.2 "Persistent conversations with resume after restart"
+Phase 3 is complete — story 1.1 is built, verified, and hitl-confirmed (2026-12-09); no demo remains.
+Build story 1.2 "Persistent conversations with resume after restart"
 (`tickets/epic-chat-core/tickets/story-conversations-persist-and-resume.md`; E01-REQ-04 / OKR-1) with
 `bmad-build`: Dexie (IndexedDB) conversation + message persistence written only by the background
 (AD-6), resume after restart. Do NOT build page reading (2.1) or browser actions (epic 3) yet.

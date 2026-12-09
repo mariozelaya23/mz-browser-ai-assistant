@@ -89,6 +89,7 @@ context:
 - Matrix audit: E01-REQ-01 (settings round-trip + validation tests), E01-REQ-02 (client streaming-deltas test), E01-REQ-03 (client 401/connect + mid-stream error tests; draft preservation + no-retry by code inspection + hitl), INV-1 (grep + Bearer-header assertions) — all covering tests ran and passed.
 - Dexie intentionally not installed (story 1.2). Docs/pins/AGENTS refresh pending at phase close.
 - 2026-12-09 (hitl fix, post-build): the demo stuck on the streaming indicator after an MV3 worker sleep — `onDisconnect` left a dead port in `portRef` and `send()` posted to it unguarded, so `chat_send` never reached the background. Fixed: `connectPort()` reconnects on demand, `send()` reconnects a dead port and guards `postMessage`, disconnect only raises an error when a stream was in flight; added worker-console diagnostics in the background (step/message only, no raw bodies).
+- 2026-12-09 (hitl pass): after the port-reconnect fix (`6897d92`) and the settings model picker (`5de6700`), a real OpenCode Go key streamed a reply end-to-end in Chrome — story 1.1 acceptance verified, Phase 3 exit met.
 
 ## Plan Change Log
 

@@ -26,14 +26,13 @@
 
 ## Verify during build phases
 
-4. **OpenCode gateway from extension context:** (a) can `fetch` from the MV3 service worker set a
-   custom `User-Agent` and the `x-opencode-session` header (Go requirement)? **Phase 3 finding:**
-   the client sets `User-Agent` (story 1.1), but Chromium treats it as a forbidden fetch header and
-   strips it — so the Go custom-UA requirement is likely NOT met from the extension (recorded in
-   `_bmad-output/.../deferred-work.md`). Go may still accept session-header-only clients; the OpenCode
-   Pay-as-you-go preset (shipped) is the guaranteed fallback. Settle with a real-key Go call from the
-   loaded extension (hitl). (b) tool-calling fidelity through the gateway's API-translation layer
-   (epic 3). (c) CORS is bypassed by `<all_urls>` host permission.
+4. **OpenCode gateway from extension context:** (a) custom `User-Agent` / `x-opencode-session` from
+   the MV3 service worker — **RESOLVED 2026-12-09 (hitl):** Chromium strips the `User-Agent` fetch
+   header (forbidden header), but the OpenCode Go gateway **accepted a session-header-only request** —
+   a real-key Go call streamed a reply from the loaded extension. The custom-UA requirement is not
+   enforceable from the extension and is not needed; PAYG remains the no-header fallback.
+   (b) tool-calling fidelity through the gateway's API-translation layer (epic 3). (c) CORS is
+   bypassed by `<all_urls>` host permission.
 5. **IndexedDB availability inside the MV3 service worker** (expected: available); fallback
    `chrome.storage.local` with message trimming.
 6. **Firefox side panel:** `sidebarAction.setPanel` shim pointing at the same side-panel HTML;
