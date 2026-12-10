@@ -5,6 +5,7 @@ import {
   BUDGET_MINIMUMS,
   DEFAULT_SETTINGS,
   PROVIDER_PRESETS,
+  type ActionCategory,
   type AppSettings,
   type BudgetSettings,
   type GateSettings,
@@ -21,6 +22,9 @@ export const SETTING_KEYS = {
   model: 'provider.model',
   baseUrl: 'provider.baseUrl',
   confirmEnabled: 'gate.confirmEnabled',
+  autoApproveNavigation: 'gate.autoApprove.navigation',
+  autoApproveSearch: 'gate.autoApprove.search',
+  autoApprovePageActions: 'gate.autoApprove.pageActions',
   budgetPageTokens: 'budget.pageTokens',
   budgetSummaryThreshold: 'budget.summaryThreshold',
   budgetMaxToolCalls: 'budget.maxToolCalls',
@@ -95,6 +99,20 @@ export async function loadSettings(): Promise<AppSettings> {
       stored[SETTING_KEYS.confirmEnabled],
       DEFAULT_SETTINGS.gate.confirmEnabled,
     ),
+    autoApprove: {
+      navigation: asBoolean(
+        stored[SETTING_KEYS.autoApproveNavigation],
+        DEFAULT_SETTINGS.gate.autoApprove.navigation,
+      ),
+      search: asBoolean(
+        stored[SETTING_KEYS.autoApproveSearch],
+        DEFAULT_SETTINGS.gate.autoApprove.search,
+      ),
+      'page-actions': asBoolean(
+        stored[SETTING_KEYS.autoApprovePageActions],
+        DEFAULT_SETTINGS.gate.autoApprove['page-actions'],
+      ),
+    },
   };
   const budget: BudgetSettings = {
     pageTokens: asBudget(stored[SETTING_KEYS.budgetPageTokens], 'pageTokens'),
@@ -115,9 +133,27 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
     [SETTING_KEYS.model]: settings.provider.model.trim(),
     [SETTING_KEYS.baseUrl]: settings.provider.baseUrl.trim(),
     [SETTING_KEYS.confirmEnabled]: settings.gate.confirmEnabled,
+    [SETTING_KEYS.autoApproveNavigation]: settings.gate.autoApprove.navigation,
+    [SETTING_KEYS.autoApproveSearch]: settings.gate.autoApprove.search,
+    [SETTING_KEYS.autoApprovePageActions]: settings.gate.autoApprove['page-actions'],
     [SETTING_KEYS.budgetPageTokens]: settings.budget.pageTokens,
     [SETTING_KEYS.budgetSummaryThreshold]: settings.budget.summaryThreshold,
     [SETTING_KEYS.budgetMaxToolCalls]: settings.budget.maxToolCalls,
     [SETTING_KEYS.searchEngine]: settings.search.engine.trim(),
   });
+}
+
+const AUTO_APPROVE_KEYS: Record<ActionCategory, string> = {
+  navigation: SETTING_KEYS.autoApproveNavigation,
+  search: SETTING_KEYS.autoApproveSearch,
+  'page-actions': SETTING_KEYS.autoApprovePageActions,
+};
+
+/**
+ * Persists one remembered auto-approve category (E03-REQ-13) without touching
+ * other settings, so a mid-turn "Don't ask again" cannot clobber a concurrent
+ * Settings save (AD-6 keeps settings writes in the panel).
+ */
+export async function saveAutoApprove(category: ActionCategory): Promise<void> {
+  await chrome.storage.local.set({ [AUTO_APPROVE_KEYS[category]]: true });
 }

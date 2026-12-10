@@ -27,7 +27,7 @@ Mario gets answers about, and control of, his live browser tabs from one side-pa
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | OKR-1 | Conversations survive restarts | No assistant exists | One prior conversation resumes with full history after a browser restart | Multiple conversations coexist and switch cleanly | — | Manual demo checklist (Phase 5) | epic-chat-core |
 | OKR-2 | Page-aware Q&A works | No page context | Assistant correctly answers "what is this page about" on three seed pages | Follow-ups answered from fresh extraction; stale page text never cited | — | Manual demo checklist (Phase 5) | epic-page-reading |
-| OKR-3 | Mutating actions are gated and work | No actions | Each of navigate, open_tab, web_search, click, type, scroll executes after confirmation | Declines and blocked URLs are refused with reasons logged in the transcript | — | Manual demo checklist (Phase 5) | epic-browser-actions |
+| OKR-3 | Mutating actions are gated and work | No actions | Each of navigate, open_tab, web_search, click, type, scroll executes after confirmation | Declines and blocked URLs are refused with reasons logged in the transcript | Auto-approved categories run unprompted and are logged as auto-approved; other categories still prompt | Manual demo checklist (Phase 5) | epic-browser-actions |
 
 ## Capabilities
 

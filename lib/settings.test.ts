@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_SETTINGS,
   loadSettings,
+  saveAutoApprove,
   saveSettings,
   SETTING_KEYS,
   validateSettings,
@@ -41,7 +42,10 @@ const settings: AppSettings = {
     model: 'test-model',
     baseUrl: 'https://example.com/v1',
   },
-  gate: { confirmEnabled: false },
+  gate: {
+    confirmEnabled: false,
+    autoApprove: { navigation: true, search: false, 'page-actions': false },
+  },
   budget: { pageTokens: 7000, summaryThreshold: 5000, maxToolCalls: 8 },
   search: { engine: 'https://example.com/search?q=' },
 };
@@ -65,6 +69,16 @@ describe('loadSettings', () => {
     await chrome.storage.local.set({ [SETTING_KEYS.confirmEnabled]: 'yes' });
     const loaded = await loadSettings();
     expect(loaded.gate.confirmEnabled).toBe(DEFAULT_SETTINGS.gate.confirmEnabled);
+  });
+
+  it('coerces non-boolean auto-approve values back to false', async () => {
+    await chrome.storage.local.set({
+      [SETTING_KEYS.autoApproveNavigation]: 'yes',
+      [SETTING_KEYS.autoApproveSearch]: 1,
+      [SETTING_KEYS.autoApprovePageActions]: null,
+    });
+    const loaded = await loadSettings();
+    expect(loaded.gate.autoApprove).toEqual(DEFAULT_SETTINGS.gate.autoApprove);
   });
 
   it('falls back to the budget defaults for non-numeric stored values', async () => {
@@ -107,10 +121,35 @@ describe('saveSettings / loadSettings round-trip', () => {
       [SETTING_KEYS.model]: 'test-model',
       [SETTING_KEYS.baseUrl]: 'https://example.com/v1',
       [SETTING_KEYS.confirmEnabled]: false,
+      [SETTING_KEYS.autoApproveNavigation]: true,
+      [SETTING_KEYS.autoApproveSearch]: false,
+      [SETTING_KEYS.autoApprovePageActions]: false,
       [SETTING_KEYS.budgetPageTokens]: 7000,
       [SETTING_KEYS.budgetSummaryThreshold]: 5000,
       [SETTING_KEYS.budgetMaxToolCalls]: 8,
       [SETTING_KEYS.searchEngine]: 'https://example.com/search?q=',
+    });
+  });
+});
+
+describe('saveAutoApprove', () => {
+  it('writes only the remembered category key and preserves other settings', async () => {
+    await saveSettings(settings);
+    await saveAutoApprove('search');
+
+    const raw = await chrome.storage.local.get(Object.values(SETTING_KEYS));
+    expect(raw[SETTING_KEYS.autoApproveSearch]).toBe(true);
+    // The other category and unrelated settings are untouched (AD-6/no clobber).
+    expect(raw[SETTING_KEYS.autoApproveNavigation]).toBe(true);
+    expect(raw[SETTING_KEYS.autoApprovePageActions]).toBe(false);
+    expect(raw[SETTING_KEYS.apiKey]).toBe('test-key');
+    expect(raw[SETTING_KEYS.model]).toBe('test-model');
+
+    const loaded = await loadSettings();
+    expect(loaded.gate.autoApprove).toEqual({
+      navigation: true,
+      search: true,
+      'page-actions': false,
     });
   });
 });

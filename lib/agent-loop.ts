@@ -11,8 +11,8 @@
 import { streamChatCompletion } from '@/lib/client';
 import { buildTurnContext, unavailablePageNote, wrapPageData } from '@/lib/context';
 import { applyRollingSummary } from '@/lib/summary';
-import { dispatchTool, toolSchemas, type TabOperations } from '@/lib/tools';
-import type { AppSettings, ChatMessage, PageExtraction } from '@/types';
+import { dispatchTool, toolSchemas, type ConfirmDecision, type TabOperations } from '@/lib/tools';
+import type { ActionCategory, AppSettings, ChatMessage, PageExtraction } from '@/types';
 
 export interface AgentTurnOptions {
   settings: AppSettings;
@@ -27,11 +27,15 @@ export interface AgentTurnOptions {
   /** chrome.tabs-backed operations for the tab tools (story 3.1). */
   tabs?: TabOperations;
   /**
-   * Panel confirmation requester for mutating tools (AD-4): resolves true only
-   * when the user confirms; the background resolves declines on timeout or
-   * disconnect, and an omitted requester fails closed (declined).
+   * Panel confirmation requester for non-auto-approved mutating tools (AD-4).
+   * A missing requester fails closed (declined); the background resolves
+   * declines on timeout or disconnect (story 3.1).
    */
-  confirmAction?: (info: { tool: string; target: string }) => Promise<boolean>;
+  confirmAction?: (info: {
+    tool: string;
+    target: string;
+    category: ActionCategory | null;
+  }) => Promise<ConfirmDecision>;
 }
 
 /** Visible note streamed when the turn is cut at the tool-call cap (E02-REQ-07). */
@@ -101,7 +105,14 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
         searchEngine: options.settings.search.engine,
         gate: {
           confirmEnabled: options.settings.gate.confirmEnabled,
+          autoApprove: options.settings.gate.autoApprove,
           confirm: options.confirmAction,
+          // The panel persists the remembered category (AD-6); updating the live
+          // settings object here lets later calls in this same turn skip the
+          // prompt (E03-REQ-13).
+          onAutoApprove: (category) => {
+            options.settings.gate.autoApprove[category] = true;
+          },
         },
       });
       callsUsed += 1;

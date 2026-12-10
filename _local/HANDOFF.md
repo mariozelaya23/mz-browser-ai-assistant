@@ -1,13 +1,14 @@
-# HANDOFF — Browser AI Assistant
+# HANDOFF — MZ browser AI Assistant
 
 Read this file first in any new conversation, then `_local/TODO.md`.
 
 ## Project
 
-Browser AI assistant extension ("VS Code for the browser"): side-panel chat + agent that reads the
-active page and acts on the browser. User: Mario Zelaya. Repo:
+MZ browser AI Assistant ("VS Code for the browser"): side-panel chat + agent that reads the active
+page and acts on the browser. User: Mario Zelaya. Local repo:
 `C:\Users\Mario Zelaya\Documents\browser-ai-assistant` (git, identity configured globally:
-Mario Zelaya / mariozelaya23@gmail.com).
+Mario Zelaya / mariozelaya23@gmail.com). Public repo (2026-12-10):
+`https://github.com/mariozelaya23/mz-browser-ai-assistant` (origin, public, MIT).
 
 ## Ground rules (user-mandated)
 
@@ -29,7 +30,7 @@ Mario Zelaya / mariozelaya23@gmail.com).
 
 Node v22.13.0 · npm 11.21.3 · git 2.47.1 · uv 0.7.19 · Windows (PowerShell 5.1) · Kilo CLI.
 
-## State after Phase 3 + stories 1.1–3.1 (2026-12-10)
+## State after Phase 3 + stories 1.1–3.4 (2026-12-10)
 
 Phase 1 (commit `b7f7e9d`): git init; BMad V7 installed; `bmad setup`; `_local/` docs.
 Phase 2 (commit `70ab51d`): all planning artifacts produced, validated, and **approved by the user**.
@@ -165,22 +166,41 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   Ticket hitl is false — unit tests carry acceptance; the story 3.1 manual demo (gate-confirmed search,
   decline, `chrome://` refusal, tab overview) is recommended, not required. Stories 3.2/3.3 are NOT
   built.
+- **Story 3.4 "Auto-approve browser actions by category" built (2026-12-10):** per-category
+  auto-approve for navigation & tabs (`navigate`, `open_tab`), web search (`web_search`), and page
+  actions (inert until 3.2). Settings has three toggles (default off; disabled while the gate is off),
+  and each confirmation prompt offers "Don't ask again for this category". Auto-approved categories
+  execute without a prompt only while the gate is ON and log `auto-approved`; other categories still
+  prompt; blocked/non-http(s) targets are still refused before the gate. The panel persists only the
+  remembered key via `saveAutoApprove` (AD-6; no lost updates), while the agent loop updates the live
+  turn settings so later same-turn calls skip the prompt. Verified green: typecheck, 144 Vitest tests
+  (9 files, incl. SSR settings-form test), lint, build. Quick-lens review: 7 findings → 6 patches
+  (persistence ownership/lost update, category-isolation tests, arch-spine setting keys, INV-4 trace,
+  docs) and 1 false; no deferrals. Plan status `built`
+  (`tickets/epic-browser-actions/tickets/story-auto-approve-browser-actions-by-category-plan.md`).
+  Ticket hitl is false; the manual auto-approve demo is recommended.
+- **Public release (2026-12-10):** extension display name is **MZ browser AI Assistant** (manifest,
+  side-panel title, header); README + MIT LICENSE added; `.gitignore` covers `.env*`; tracked
+  files and git history were audited for secret literals and private keys (clean). Published as a
+  public GitHub repo with `origin` set; see Project above. Remaining 3.2/3.3 are still unbuilt.
 
 ## Next conversation: story 3.2 (page-interaction actor)
 
-Story 3.1 is built, verified green, quick-lens reviewed, and committed. Build story 3.2 "Click, type,
-and scroll on the page"
+Stories 3.1 and 3.4 are built, verified green, quick-lens reviewed, and committed; the public repo is
+live. Build story 3.2 "Click, type, and scroll on the page"
 (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-click-type-and-scroll-on-the-page.md`)
 with `bmad-build`: the content-script actor (AD-2 keeps the DOM work there), the `click`, `type`, and
-`scroll` tools with `mutates: true`, and reuse of the story-3.1 gate/log/blocklist machinery. Do NOT
-build 3.3 yet. Tree note: `tickets.py next` still lists 3.x as blocked by the epic-page-reading gate —
-a tree formality; the real dependencies (2.1 loop + 3.1 gate) are complete, and `bmad-build` accepts
-explicitly named tickets. The optional story 3.1 manual demo can be folded into the start of the next
-session or skipped at the user's discretion. Follow phase rules each phase: implement → test → commit
-only if clean → update all four `_local/` docs → handoff instructions. A fresh invocation:
+`scroll` tools with `mutates: true`, and reuse of the story-3.1 gate/log/blocklist machinery. The
+story-3.4 `page-actions` auto-approve category becomes active with these tools. Do NOT build 3.3
+yet. Tree note: `tickets.py next` still lists 3.x as blocked by the epic-page-reading gate — a tree
+formality; the real dependencies (2.1 loop + 3.1 gate) are complete, and `bmad-build` accepts
+explicitly named tickets. The optional story 3.1/3.4 manual demos can be folded into the start of the
+next session or skipped at the user's discretion. Follow phase rules each phase: implement → test →
+commit only if clean → update all four `_local/` docs → handoff instructions. A fresh invocation:
 
-> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Story 3.1 (gate + navigation/tabs/search) is
-> built, verified, reviewed, and committed. Build story 3.2 "Click, type, and scroll on the page"
+> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 3.1 (gate + navigation/tabs/search) and
+> 3.4 (per-category auto-approve) are built, verified, reviewed, and committed; the extension is
+> public as MZ browser AI Assistant. Build story 3.2 "Click, type, and scroll on the page"
 > (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-click-type-and-scroll-on-the-page.md`)
 > using `bmad-build`. Do NOT build 3.3 yet. Load-unpacked and real-key steps are human (hitl).
 > Follow phase rules: implement → test → commit only if clean → update all four `_local/` docs →

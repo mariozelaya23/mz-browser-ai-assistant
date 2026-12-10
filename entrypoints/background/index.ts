@@ -11,8 +11,9 @@ import { isBlockedPageUrl } from '@/lib/context';
 import { listConversations, loadMessages, persistTurn } from '@/lib/db';
 import { loadSettings } from '@/lib/settings';
 import { setPanelBehaviorOnActionClick } from '@/lib/platform';
-import type { TabOperations } from '@/lib/tools';
+import type { ConfirmDecision, TabOperations } from '@/lib/tools';
 import type {
+  ActionCategory,
   BackgroundToContent,
   BackgroundToPanel,
   ChatMessage,
@@ -28,11 +29,11 @@ const PAGE_EXTRACT_TIMEOUT_MS = 10000;
 /** Upper bound on waiting for the user to answer a confirmation prompt (5 minutes). */
 const CONFIRM_TIMEOUT_MS = 300000;
 
-type ConfirmSettler = (approved: boolean) => void;
+type ConfirmSettler = (decision: ConfirmDecision) => void;
 
-function settleAll(pending: Map<string, ConfirmSettler>, approved: boolean): void {
+function settleAll(pending: Map<string, ConfirmSettler>, decision: ConfirmDecision): void {
   for (const settle of pending.values()) {
-    settle(approved);
+    settle(decision);
   }
   pending.clear();
 }
@@ -40,20 +41,20 @@ function settleAll(pending: Map<string, ConfirmSettler>, approved: boolean): voi
 /**
  * Asks the panel to confirm one mutating tool (AD-4). The background enforces
  * the gate; the panel only renders the prompt and replies. A timeout, port
- * disconnect, or turn abort resolves false (fail closed).
+ * disconnect, or turn abort resolves a decline (fail closed).
  */
 function requestConfirmation(
   port: chrome.runtime.Port,
   sessionId: string,
   pending: Map<string, ConfirmSettler>,
-  info: { tool: string; target: string },
+  info: { tool: string; target: string; category: ActionCategory | null },
   signal: AbortSignal,
-): Promise<boolean> {
+): Promise<ConfirmDecision> {
   const confirmId = crypto.randomUUID();
   return new Promise((resolve) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined = undefined;
-    const settle = (approved: boolean): void => {
+    const settle = (decision: ConfirmDecision): void => {
       if (settled) {
         return;
       }
@@ -62,15 +63,17 @@ function requestConfirmation(
         clearTimeout(timer);
       }
       pending.delete(confirmId);
-      resolve(approved);
+      resolve(decision);
     };
-    timer = setTimeout(() => settle(false), CONFIRM_TIMEOUT_MS);
+    timer = setTimeout(() => settle({ approved: false, remember: false }), CONFIRM_TIMEOUT_MS);
     pending.set(confirmId, settle);
     if (signal.aborted) {
-      settle(false);
+      settle({ approved: false, remember: false });
       return;
     }
-    signal.addEventListener('abort', () => settle(false), { once: true });
+    signal.addEventListener('abort', () => settle({ approved: false, remember: false }), {
+      once: true,
+    });
     try {
       port.postMessage({
         type: 'action_confirm',
@@ -78,9 +81,10 @@ function requestConfirmation(
         confirmId,
         tool: info.tool,
         target: info.target,
+        category: info.category,
       });
     } catch {
-      settle(false);
+      settle({ approved: false, remember: false });
     }
   });
 }
@@ -140,7 +144,7 @@ export default defineBackground(() => {
     port.onDisconnect.addListener(() => {
       // Panel gone: stop the in-flight provider call so it cannot keep spending,
       // and fail closed any prompt the user never answered.
-      settleAll(pendingConfirms, false);
+      settleAll(pendingConfirms, { approved: false, remember: false });
       controller?.abort();
       controller = null;
     });
@@ -149,14 +153,17 @@ export default defineBackground(() => {
         const settle = pendingConfirms.get(message.confirmId);
         if (settle) {
           pendingConfirms.delete(message.confirmId);
-          settle(message.approved);
+          settle({
+            approved: message.approved,
+            remember: message.approved && Boolean(message.rememberCategory),
+          });
         }
         return;
       }
       if (message.type === 'chat_send') {
         console.log('[background] chat_send received');
         // A new turn cancels any prompt left over from a previous turn.
-        settleAll(pendingConfirms, false);
+        settleAll(pendingConfirms, { approved: false, remember: false });
         const turnController = new AbortController();
         controller = turnController;
         void handleChatSend(port, message, turnController.signal, (info) =>
@@ -186,7 +193,11 @@ async function handleChatSend(
   port: chrome.runtime.Port,
   message: Extract<PanelToBackground, { type: 'chat_send' }>,
   signal: AbortSignal,
-  confirmAction: (info: { tool: string; target: string }) => Promise<boolean>,
+  confirmAction: (info: {
+    tool: string;
+    target: string;
+    category: ActionCategory | null;
+  }) => Promise<ConfirmDecision>,
 ): Promise<void> {
   const post = (out: BackgroundToPanel): void => {
     try {

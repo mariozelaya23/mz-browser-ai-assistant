@@ -1,7 +1,7 @@
 {
   "name": "browser-ai-assistant",
   "version": "0.1.0",
-  "description": "Side-panel chat assistant for the browser: reads pages and acts behind confirmation gates.",
+  "description": "MZ browser AI Assistant — side-panel chat assistant for the browser: reads pages and acts behind confirmation gates.",
   "private": true,
   "type": "module",
   "scripts": {

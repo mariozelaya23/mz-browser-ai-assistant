@@ -18,8 +18,26 @@ export interface ProviderSettings {
   baseUrl: string;
 }
 
+/**
+ * Auto-approve categories for mutating tools (story 3.x, E03-REQ-12/13):
+ * navigation covers `navigate`/`open_tab`, search covers `web_search`, and
+ * page actions covers the future `click`/`type`/`scroll` tools (inert until 3.2).
+ */
+export type ActionCategory = 'navigation' | 'search' | 'page-actions';
+
+export const ACTION_CATEGORIES: ActionCategory[] = ['navigation', 'search', 'page-actions'];
+
+/** Human-facing labels for the settings toggles and the confirm checkbox. */
+export const ACTION_CATEGORY_LABELS: Record<ActionCategory, string> = {
+  navigation: 'Navigation and tabs',
+  search: 'Web search',
+  'page-actions': 'Page actions',
+};
+
 export interface GateSettings {
   confirmEnabled: boolean;
+  /** Per-category standing approval (INV-2); defaults off, persisted separately. */
+  autoApprove: Record<ActionCategory, boolean>;
 }
 
 /** Context-budget knobs (story 2.2, E02-REQ-04/05/07); values in estimated tokens (≈4 chars/token). */
@@ -60,6 +78,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   gate: {
     confirmEnabled: true,
+    autoApprove: {
+      navigation: false,
+      search: false,
+      'page-actions': false,
+    },
   },
   budget: {
     pageTokens: 8000,
@@ -165,6 +188,11 @@ export type PanelToBackground =
       sessionId: string;
       confirmId: string;
       approved: boolean;
+      /**
+       * Category the user asked to remember via "Don't ask again" (story 3.x,
+       * E03-REQ-13); honored only together with `approved: true`.
+       */
+      rememberCategory?: ActionCategory | null;
     };
 
 /** Background -> panel messages over the same port. */
@@ -195,6 +223,8 @@ export type BackgroundToPanel =
       confirmId: string;
       tool: string;
       target: string;
+      /** Auto-approve category of the tool (story 3.x), or null when it has none. */
+      category: ActionCategory | null;
     };
 
 /** Background -> content script messages (AD-2: the content script only reads the DOM). */

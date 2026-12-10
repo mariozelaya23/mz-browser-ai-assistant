@@ -52,12 +52,16 @@
 6. **Firefox side panel:** `sidebarAction.setPanel` shim pointing at the same side-panel HTML;
    fallback chat-in-extension-tab. Verify with a real Firefox build.
 7. **Synthetic-event resistance** on common sites; per-site workarounds are post-MVP.
-22. **Story 3.1 manual demo (recommended; ticket hitl is false)** — with a real key loaded unpacked:
-    "open a new tab and search for X" prompts and, on confirm, opens DuckDuckGo results; declining
-    leaves no tab open and the decline appears in the transcript; "navigate to chrome://settings"
-    is refused without a prompt; "what tabs are open?" / "switch to the second tab" run unprompted;
-    gate OFF executes a navigation without prompting. This also probes real-key tool-calling fidelity
-    for a mutating tool (item 4b).
+22. **Story 3.1 + 3.4 manual demo (recommended; ticket hitl is false)** — with a real key loaded
+    unpacked and the gate ON: "open a new tab and search for X" prompts and, on confirm, opens
+    DuckDuckGo results; declining leaves no tab open and the decline appears in the transcript;
+    "navigate to chrome://settings" is refused without a prompt; "what tabs are open?" / "switch to
+    the second tab" run unprompted. Then enable navigation auto-approve and repeat: the tab opens
+    without a prompt while web search still prompts; check "Don't ask again for web search" and
+    repeat: the search runs unprompted; both auto-approved actions show as such. This also probes
+    real-key tool-calling fidelity for a mutating tool (item 4b).
+24. **Story 3.2 manual demo (after it lands)** — page actions inherit the same gate; verify the
+    `page-actions` auto-approve category skips prompts only for click/type/scroll.
 
 ## Risks (accepted / mitigated)
 
@@ -66,6 +70,9 @@
 9. **API key handling** — keys only in `chrome.storage.local`; never in repo, docs, or logs.
    User shared a Console screenshot containing (truncated) personal API keys on 2026-12-09;
    recommend rotating those keys in Console if the full values were ever exposed elsewhere.
+   Before the 2026-12-10 public release, tracked files and git history were grep-audited for key
+   literals and private keys: clean. Re-audit before any future public push. The public repo keeps
+   `_local/` internal notes that mention key names but no values.
 10. **BMad security posture** — Skills CLI scanners rate several BMad skills Med/High/Critical
    because they intentionally run Python scripts via `uv`, read third-party text, and can install
    skills. User mandated BMad V7; treat as trusted open-source tooling (56k★, MIT). Review
@@ -79,6 +86,10 @@
 23. **Action-log durability on failed turns** — a mutating action's log/decline is lost if a later
     provider round fails or the panel disconnects (failed turns persist nothing, story 1.1).
     Recorded in `deferred-work.md`; fix needs per-action persistence or a separate store.
+25. **Public repository** — renamed the extension to **MZ browser AI Assistant** and published
+    `https://github.com/mariozelaya23/mz-browser-ai-assistant` (public, MIT). The repo includes
+    BMad/agent tooling under `_bmad/`, `.agents/`, and `.claude/`; no secrets, but if the public
+    surface should be app-only, move those directories to a private branch or split the repo.
 
 ## Deferred / out of scope for MVP
 

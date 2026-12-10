@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   loadSettings,
+  saveAutoApprove,
   saveSettings,
   validateSettings,
 } from '@/lib/settings';
 import type {
+  ActionCategory,
   AppSettings,
   BackgroundToPanel,
   ChatMessage,
@@ -12,6 +14,7 @@ import type {
   ProviderError,
   ProviderSettings,
 } from '@/types';
+import { ACTION_CATEGORY_LABELS } from '@/types';
 import SettingsForm from './SettingsForm';
 
 type View = 'chat' | 'settings';
@@ -35,7 +38,10 @@ export default function App() {
     confirmId: string;
     tool: string;
     target: string;
+    category: ActionCategory | null;
   } | null>(null);
+  // "Don't ask again for this category" on the current prompt (story 3.4).
+  const [rememberCategory, setRememberCategory] = useState(false);
 
   // Stable uuid per side-panel session (OpenCode Go `x-opencode-session`).
   const sessionIdRef = useRef<string>(crypto.randomUUID());
@@ -166,7 +172,9 @@ export default function App() {
           confirmId: incoming.confirmId,
           tool: incoming.tool,
           target: incoming.target,
+          category: incoming.category,
         });
+        setRememberCategory(false);
         break;
       }
       case 'models_result': {
@@ -372,6 +380,28 @@ export default function App() {
         return;
       }
       setPendingConfirm(null);
+      const category = request.category;
+      if (approved && rememberCategory && category) {
+        // The panel owns settings writes (AD-6); save only this category key so
+        // a concurrent Settings save is never clobbered (E03-REQ-13).
+        setSettings((prev) =>
+          prev
+            ? {
+                ...prev,
+                gate: {
+                  ...prev.gate,
+                  autoApprove: { ...prev.gate.autoApprove, [category]: true },
+                },
+              }
+            : prev,
+        );
+        void saveAutoApprove(category).catch(() => {
+          setError({
+            step: 'settings',
+            message: 'Could not save the auto-approve choice. Try again in Settings.',
+          });
+        });
+      }
       const port = portRef.current ?? connectPort();
       try {
         port.postMessage({
@@ -379,6 +409,7 @@ export default function App() {
           sessionId: sessionIdRef.current,
           confirmId: request.confirmId,
           approved,
+          rememberCategory: approved && rememberCategory ? request.category : null,
         });
       } catch {
         setError({
@@ -387,7 +418,7 @@ export default function App() {
         });
       }
     },
-    [pendingConfirm, connectPort],
+    [pendingConfirm, rememberCategory, connectPort],
   );
 
   if (view === 'settings' && settings) {
@@ -408,7 +439,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <span className="app-title">Browser AI Assistant</span>
+        <span className="app-title">MZ browser AI Assistant</span>
         <button className="ghost" type="button" onClick={openSettings}>
           Settings
         </button>
@@ -466,6 +497,16 @@ export default function App() {
             <span>
               {pendingConfirm.tool} → {pendingConfirm.target}
             </span>
+            {pendingConfirm.category && (
+              <label className="confirm-remember">
+                <input
+                  type="checkbox"
+                  checked={rememberCategory}
+                  onChange={(event) => setRememberCategory(event.target.checked)}
+                />
+                Don't ask again for {ACTION_CATEGORY_LABELS[pendingConfirm.category]}
+              </label>
+            )}
           </div>
           <div className="confirm-actions">
             <button type="button" onClick={() => respondConfirm(true)}>

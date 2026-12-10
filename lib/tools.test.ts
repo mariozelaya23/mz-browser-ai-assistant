@@ -150,7 +150,7 @@ describe('dispatchTool — errors', () => {
   });
 
   it('rejects a missing URL without prompting or executing', async () => {
-    const confirm = vi.fn(async () => true);
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
     const tabs = makeTabs();
     const result = await dispatchTool('navigate', '{}', {
       ...ctxWith(page),
@@ -166,8 +166,8 @@ describe('dispatchTool — errors', () => {
 });
 
 describe('dispatchTool — confirmation gate (E03-REQ-01, INV-2)', () => {
-  it('GATE_PROMPT: prompts with tool and target, then executes on confirm and logs the result', async () => {
-    const confirm = vi.fn(async () => true);
+  it('GATE_PROMPT: prompts with tool, target, and category, then executes on confirm and logs the result', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
     const tabs = makeTabs();
     const result = await dispatchTool(
       'navigate',
@@ -179,6 +179,7 @@ describe('dispatchTool — confirmation gate (E03-REQ-01, INV-2)', () => {
     expect(confirm).toHaveBeenCalledWith({
       tool: 'navigate',
       target: 'https://example.com/next',
+      category: 'navigation',
     });
     expect(tabs.navigate).toHaveBeenCalledWith('https://example.com/next');
     expect(result.content).toBe('Navigated the active tab to https://example.com/next.');
@@ -188,7 +189,7 @@ describe('dispatchTool — confirmation gate (E03-REQ-01, INV-2)', () => {
   });
 
   it('DECLINE: never executes, reports the decline, and logs it (E03-REQ-02)', async () => {
-    const confirm = vi.fn(async () => false);
+    const confirm = vi.fn(async () => ({ approved: false, remember: false }));
     const tabs = makeTabs();
     const result = await dispatchTool(
       'open_tab',
@@ -215,7 +216,7 @@ describe('dispatchTool — confirmation gate (E03-REQ-01, INV-2)', () => {
   });
 
   it('GATE_OFF: executes without prompting but still logs the action', async () => {
-    const confirm = vi.fn(async () => true);
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
     const tabs = makeTabs();
     const result = await dispatchTool(
       'navigate',
@@ -230,8 +231,117 @@ describe('dispatchTool — confirmation gate (E03-REQ-01, INV-2)', () => {
     );
   });
 
+  it('AUTO_APPROVED: skips the prompt and logs as auto-approved (E03-REQ-12/15)', async () => {
+    const confirm = vi.fn(async () => ({ approved: false, remember: false }));
+    const tabs = makeTabs();
+    const result = await dispatchTool(
+      'navigate',
+      JSON.stringify({ url: 'https://example.com/auto' }),
+      {
+        ...ctxWith(page),
+        tabs,
+        gate: { confirmEnabled: true, autoApprove: { navigation: true }, confirm },
+      },
+    );
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(tabs.navigate).toHaveBeenCalledWith('https://example.com/auto');
+    expect(result.content).toBe('Navigated the active tab to https://example.com/auto.');
+    expect(result.log).toBe(
+      '[Action] navigate → https://example.com/auto — auto-approved: Navigated the active tab to https://example.com/auto.',
+    );
+  });
+
+  it('maps open_tab to the navigation category', async () => {
+    const confirm = vi.fn(async () => ({ approved: false, remember: false }));
+    const tabs = makeTabs();
+    const result = await dispatchTool(
+      'open_tab',
+      JSON.stringify({ url: 'https://example.com/opened' }),
+      {
+        ...ctxWith(page),
+        tabs,
+        gate: { confirmEnabled: true, autoApprove: { navigation: true }, confirm },
+      },
+    );
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(tabs.openTab).toHaveBeenCalledWith('https://example.com/opened');
+    expect(result.log).toContain('— auto-approved:');
+  });
+
+  it('keeps web_search gated when only navigation is auto-approved', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const tabs = makeTabs();
+    const result = await dispatchTool(
+      'web_search',
+      JSON.stringify({ query: 'flights' }),
+      {
+        ...ctxWith(page),
+        tabs,
+        gate: { confirmEnabled: true, autoApprove: { navigation: true }, confirm },
+      },
+    );
+
+    expect(confirm).toHaveBeenCalledWith({
+      tool: 'web_search',
+      target: expect.stringContaining('https://duckduckgo.com/?q=flights'),
+      category: 'search',
+    });
+    expect(tabs.openTab).toHaveBeenCalledTimes(1);
+    expect(result.log).toContain('— done:');
+  });
+
+  it('REMEMBER: reports the remembered category to the caller (E03-REQ-13)', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: true }));
+    const onAutoApprove = vi.fn();
+    const tabs = makeTabs();
+    const result = await dispatchTool(
+      'navigate',
+      JSON.stringify({ url: 'https://example.com/remember' }),
+      { ...ctxWith(page), tabs, gate: { confirmEnabled: true, confirm, onAutoApprove } },
+    );
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(onAutoApprove).toHaveBeenCalledWith('navigation');
+    // The remembering call itself was prompted, so it logs as confirmed.
+    expect(result.log).toBe(
+      '[Action] navigate → https://example.com/remember — done: Navigated the active tab to https://example.com/remember.',
+    );
+  });
+
+  it('NO_CATEGORY: a mutating tool without a category always prompts and cannot be remembered', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: true }));
+    const onAutoApprove = vi.fn();
+    TOOL_REGISTRY['__test_mutator'] = {
+      name: '__test_mutator',
+      description: 'test-only mutating tool',
+      mutates: true,
+      parameters: { type: 'object', properties: {} },
+      target: () => 'test target',
+      execute: async () => 'did it',
+    };
+    try {
+      const result = await dispatchTool('__test_mutator', '{}', {
+        ...ctxWith(page),
+        gate: { confirmEnabled: true, confirm, onAutoApprove },
+      });
+
+      expect(confirm).toHaveBeenCalledWith({
+        tool: '__test_mutator',
+        target: 'test target',
+        category: null,
+      });
+      expect(onAutoApprove).not.toHaveBeenCalled();
+      expect(result.content).toBe('did it');
+      expect(result.log).toBe('[Action] __test_mutator → test target — done: did it');
+    } finally {
+      delete TOOL_REGISTRY['__test_mutator'];
+    }
+  });
+
   it('does not gate read-only tools', async () => {
-    const confirm = vi.fn(async () => false);
+    const confirm = vi.fn(async () => ({ approved: false, remember: false }));
     const result = await dispatchTool('get_page', '{}', {
       ...ctxWith(page),
       gate: { confirmEnabled: true, confirm },
@@ -267,7 +377,7 @@ describe('dispatchTool — blocked URLs (E03-REQ-04, INV-4)', () => {
     ['javascript:alert(1)', /not http\(s\)/],
     ['not a url', /could not be parsed/],
   ])('refuses navigate to %s before prompting or executing', async (url, reason) => {
-    const confirm = vi.fn(async () => true);
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
     const tabs = makeTabs();
     const result = await dispatchTool('navigate', JSON.stringify({ url }), {
       ...ctxWith(page),
@@ -278,6 +388,25 @@ describe('dispatchTool — blocked URLs (E03-REQ-04, INV-4)', () => {
     expect(result.content).toMatch(/^Refused:/);
     expect(result.content).toMatch(reason);
     expect(result.log).toContain('[Action] navigate →');
+    expect(result.log).toContain('refused');
+    expect(confirm).not.toHaveBeenCalled();
+    expect(tabs.navigate).not.toHaveBeenCalled();
+  });
+
+  it('refuses a blocked target even when its category is auto-approved', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const tabs = makeTabs();
+    const result = await dispatchTool(
+      'navigate',
+      JSON.stringify({ url: 'chrome://settings/' }),
+      {
+        ...ctxWith(page),
+        tabs,
+        gate: { confirmEnabled: true, autoApprove: { navigation: true }, confirm },
+      },
+    );
+
+    expect(result.content).toMatch(/^Refused:/);
     expect(result.log).toContain('refused');
     expect(confirm).not.toHaveBeenCalled();
     expect(tabs.navigate).not.toHaveBeenCalled();
@@ -362,7 +491,7 @@ describe('dispatchTool — web_search (E03-REQ-05/06)', () => {
 
 describe('dispatchTool — tab overview tools (E03-REQ-09)', () => {
   it('lists open web tabs without prompting, wrapped as data, omitting blocked and non-http(s) tabs', async () => {
-    const confirm = vi.fn(async () => false);
+    const confirm = vi.fn(async () => ({ approved: false, remember: false }));
     const result = await dispatchTool('list_tabs', '{}', {
       ...ctxWith(page, { tabs: makeTabs() }),
       gate: { confirmEnabled: true, confirm },
@@ -396,7 +525,7 @@ describe('dispatchTool — tab overview tools (E03-REQ-09)', () => {
   });
 
   it('activates a tab by id without prompting', async () => {
-    const confirm = vi.fn(async () => false);
+    const confirm = vi.fn(async () => ({ approved: false, remember: false }));
     const tabs = makeTabs();
     const result = await dispatchTool('switch_tab', JSON.stringify({ tabId: 1 }), {
       ...ctxWith(page),

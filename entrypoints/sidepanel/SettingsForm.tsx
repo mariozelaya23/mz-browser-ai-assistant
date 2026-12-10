@@ -45,6 +45,13 @@ export default function SettingsForm({
   const [model, setModel] = useState(initial.provider.model);
   const [baseUrl, setBaseUrl] = useState(initial.provider.baseUrl);
   const [confirmEnabled, setConfirmEnabled] = useState(initial.gate.confirmEnabled);
+  const [autoApproveNavigation, setAutoApproveNavigation] = useState(
+    initial.gate.autoApprove.navigation,
+  );
+  const [autoApproveSearch, setAutoApproveSearch] = useState(initial.gate.autoApprove.search);
+  const [autoApprovePageActions, setAutoApprovePageActions] = useState(
+    initial.gate.autoApprove['page-actions'],
+  );
   const [pageTokens, setPageTokens] = useState(initial.budget.pageTokens);
   const [summaryThreshold, setSummaryThreshold] = useState(initial.budget.summaryThreshold);
   const [maxToolCalls, setMaxToolCalls] = useState(initial.budget.maxToolCalls);
@@ -63,7 +70,14 @@ export default function SettingsForm({
     event.preventDefault();
     await onSave({
       provider: { preset, apiKey, model, baseUrl },
-      gate: { confirmEnabled },
+      gate: {
+        confirmEnabled,
+        autoApprove: {
+          navigation: autoApproveNavigation,
+          search: autoApproveSearch,
+          'page-actions': autoApprovePageActions,
+        },
+      },
       budget: { pageTokens, summaryThreshold, maxToolCalls },
       search: { engine: searchEngine },
     });
@@ -162,6 +176,36 @@ export default function SettingsForm({
             onChange={(event) => setConfirmEnabled(event.target.checked)}
           />
           Confirm before browser actions
+        </label>
+
+        <label className="checkbox settings-indent">
+          <input
+            type="checkbox"
+            checked={autoApproveNavigation}
+            disabled={!confirmEnabled}
+            onChange={(event) => setAutoApproveNavigation(event.target.checked)}
+          />
+          Auto-approve navigation and tabs
+        </label>
+
+        <label className="checkbox settings-indent">
+          <input
+            type="checkbox"
+            checked={autoApproveSearch}
+            disabled={!confirmEnabled}
+            onChange={(event) => setAutoApproveSearch(event.target.checked)}
+          />
+          Auto-approve web search
+        </label>
+
+        <label className="checkbox settings-indent">
+          <input
+            type="checkbox"
+            checked={autoApprovePageActions}
+            disabled={!confirmEnabled}
+            onChange={(event) => setAutoApprovePageActions(event.target.checked)}
+          />
+          Auto-approve page actions (click, type, scroll)
         </label>
 
         <label>

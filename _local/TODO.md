@@ -1,4 +1,4 @@
-# TODO — Browser AI Assistant
+# TODO — MZ browser AI Assistant
 
 Operational tracker for this project. **Mandatory:** every phase updates this file, plus
 `ARCHITECTURE.md`, `FOLLOWUP.md`, and `HANDOFF.md` before its commit.
@@ -21,7 +21,7 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
 | 1 | Bootstrap | git init; BMad V7 skills (core-tools + method) installed; `bmad setup`; `_local/` docs; first commit | Repo initialized, BMad setup `current: true`, docs committed | **done** (2026-12-09) |
 | 2 | BMad planning | `bmad-project-context` (AGENTS.md, deferred from Phase 1); initiative spec, architecture doc, epic/story tickets in `_bmad-output/` | User reviews and approves planning artifacts | **done** (2026-12-09 — artifacts committed; exit = user approval, next conversation) |
 | 3 | Scaffold | WXT + React + TypeScript extension project; deps (dexie); side panel + background + content script entrypoints skeleton — folds into story 1.1 (`epic-chat-core`) | `npm run dev` builds; extension loads unpacked in Chrome | **done** (2026-12-09 — story 1.1 built, verified, and hitl-confirmed: a real OpenCode Go key streamed a reply in Chrome; Dexie deferred to story 1.2) |
-| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 7 stories (chat core → page reading → browser actions); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; next story 3.2, epic 3) |
+| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; next story 3.2, epic 3) |
 | 5 | Verify & document | typecheck, tests, lint; manual test checklist; usage docs; Firefox load check | Clean build + checklist passed; docs updated | pending |
 
 ## Notes
@@ -99,3 +99,20 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   (action-log durability on failed turns → `deferred-work.md`). Ticket hitl is false; the manual demo
   (gate-confirmed search, decline, `chrome://` refusal, tab overview) is recommended, not required.
   Next: story 3.2 (`click`/`type`/`scroll`).
+- Phase 4 / story 3.4 (2026-12-10): built — per-category auto-approve for browser actions. `types.ts`
+  gains `ActionCategory` (`navigation`, `search`, `page-actions`) and `gate.autoApprove`;
+  `lib/settings.ts` persists `gate.autoApprove.*` (default off) plus a single-key `saveAutoApprove`.
+  `lib/tools.ts` tags `navigate`/`open_tab` as navigation and `web_search` as search; dispatch skips
+  the prompt only when the gate is ON and the category is approved, logging `auto-approved` in the
+  transcript. The background's confirmation messages carry the category; the panel's confirm bar
+  offers "Don't ask again for this category" and writes only that key (AD-6 keeps settings writes in
+  the panel, avoiding lost updates). Settings exposes three auto-approve toggles, disabled while the
+  gate is off. Verified green: typecheck, 144 Vitest tests (9 files, incl. an SSR settings-form test),
+  lint, build. Quick-lens review: 7 findings → 6 patches (persistence ownership/lost update, category
+  isolation tests, arch-spine keys, INV-4 trace, docs) and 1 false; no deferrals.
+  Ticket hitl is false; the manual auto-approve demo is recommended.
+- Public release (2026-12-10): extension display name changed to **MZ browser AI Assistant**
+  (`wxt.config.ts`, side-panel title, header); README + MIT LICENSE added; secret audit clean
+  (no key literals in tracked files/history; keys remain runtime-only in `chrome.storage.local`).
+  Published public at `https://github.com/mariozelaya23/mz-browser-ai-assistant` with `origin` set.
+  Next: story 3.2 (the new page-actions auto-approve category activates with it).

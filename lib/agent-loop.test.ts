@@ -29,7 +29,10 @@ const streamMock = vi.mocked(streamChatCompletion);
 
 const settings: AppSettings = {
   provider: { preset: 'openrouter', apiKey: 'k', model: 'm', baseUrl: '' },
-  gate: { confirmEnabled: true },
+  gate: {
+    confirmEnabled: true,
+    autoApprove: { navigation: false, search: false, 'page-actions': false },
+  },
   budget: { pageTokens: 8000, summaryThreshold: 6000, maxToolCalls: 10 },
   search: { engine: '' },
 };
@@ -64,7 +67,7 @@ function makeOptions(overrides?: Partial<Parameters<typeof runAgentTurn>[0]>) {
     history,
     extractPage: () => Promise.resolve<PageExtraction | null>(page),
     tabs: makeTabs(),
-    confirmAction: vi.fn(async () => true),
+    confirmAction: vi.fn(async () => ({ approved: true, remember: false })),
     onDelta: () => undefined,
     ...overrides,
   };
@@ -204,7 +207,7 @@ describe('runAgentTurn — tool dispatch loop (TOOL_DISPATCH)', () => {
 describe('runAgentTurn — action gate and log (E03-REQ-01/02/03, INV-2)', () => {
   it('GATE_PROMPT + ACTION_LOG: confirms, executes, streams the log, and returns it for persistence', async () => {
     const tabs = makeTabs();
-    const confirmAction = vi.fn(async () => true);
+    const confirmAction = vi.fn(async () => ({ approved: true, remember: false }));
     const deltas: string[] = [];
     streamMock
       .mockResolvedValueOnce({
@@ -222,6 +225,7 @@ describe('runAgentTurn — action gate and log (E03-REQ-01/02/03, INV-2)', () =>
     expect(confirmAction).toHaveBeenCalledWith({
       tool: 'navigate',
       target: 'https://example.com/next',
+      category: 'navigation',
     });
     expect(tabs.navigate).toHaveBeenCalledWith('https://example.com/next');
     const log =
@@ -238,7 +242,7 @@ describe('runAgentTurn — action gate and log (E03-REQ-01/02/03, INV-2)', () =>
 
   it('DECLINE: skips the tab operation, feeds the decline back, and continues the turn', async () => {
     const tabs = makeTabs();
-    const confirmAction = vi.fn(async () => false);
+    const confirmAction = vi.fn(async () => ({ approved: false, remember: false }));
     streamMock
       .mockResolvedValueOnce({
         toolCalls: [toolCall('call-1', 'open_tab', JSON.stringify({ url: 'https://example.com/' }))],
@@ -264,10 +268,10 @@ describe('runAgentTurn — action gate and log (E03-REQ-01/02/03, INV-2)', () =>
 
   it('GATE_OFF: executes a mutating tool without asking the panel', async () => {
     const tabs = makeTabs();
-    const confirmAction = vi.fn(async () => false);
+    const confirmAction = vi.fn(async () => ({ approved: false, remember: false }));
     const gateOff: AppSettings = {
       ...settings,
-      gate: { confirmEnabled: false },
+      gate: { confirmEnabled: false, autoApprove: settings.gate.autoApprove },
     };
     streamMock
       .mockResolvedValueOnce({
@@ -284,7 +288,7 @@ describe('runAgentTurn — action gate and log (E03-REQ-01/02/03, INV-2)', () =>
 
   it('reports a blocked target to the model and logs the refusal without prompting', async () => {
     const tabs = makeTabs();
-    const confirmAction = vi.fn(async () => true);
+    const confirmAction = vi.fn(async () => ({ approved: true, remember: false }));
     streamMock
       .mockResolvedValueOnce({
         toolCalls: [
@@ -302,6 +306,71 @@ describe('runAgentTurn — action gate and log (E03-REQ-01/02/03, INV-2)', () =>
     expect(tabs.navigate).not.toHaveBeenCalled();
     expect(text).toContain('[Action] navigate → chrome://settings/ — refused:');
     expect(messagesOf(1)[4]?.content).toMatch(/^Refused:/);
+  });
+
+  it('AUTO_APPROVED: skips the prompt and logs the action as auto-approved (E03-REQ-12/15)', async () => {
+    const tabs = makeTabs();
+    const confirmAction = vi.fn(async () => ({ approved: true, remember: false }));
+    const autoSettings: AppSettings = {
+      ...settings,
+      gate: {
+        confirmEnabled: true,
+        autoApprove: { navigation: true, search: false, 'page-actions': false },
+      },
+    };
+    streamMock
+      .mockResolvedValueOnce({
+        toolCalls: [
+          toolCall('call-1', 'navigate', JSON.stringify({ url: 'https://example.com/auto' })),
+        ],
+      })
+      .mockImplementationOnce(async (options: Parameters<typeof streamChatCompletion>[0]) => {
+        options.onDelta('final');
+        return { toolCalls: [] };
+      });
+
+    const text = await runAgentTurn(
+      makeOptions({ settings: autoSettings, tabs, confirmAction }),
+    );
+
+    expect(confirmAction).not.toHaveBeenCalled();
+    expect(tabs.navigate).toHaveBeenCalledWith('https://example.com/auto');
+    expect(text).toContain(
+      '[Action] navigate → https://example.com/auto — auto-approved: Navigated the active tab to https://example.com/auto.',
+    );
+  });
+
+  it('REMEMBER: updates the live settings and skips the prompt for a later call in the same turn (E03-REQ-13)', async () => {
+    const tabs = makeTabs();
+    const confirmAction = vi.fn(async () => ({ approved: true, remember: true }));
+    const rememberSettings: AppSettings = {
+      ...settings,
+      gate: {
+        confirmEnabled: true,
+        autoApprove: { navigation: false, search: false, 'page-actions': false },
+      },
+    };
+    streamMock
+      .mockResolvedValueOnce({
+        toolCalls: [
+          toolCall('call-1', 'navigate', JSON.stringify({ url: 'https://example.com/one' })),
+          toolCall('call-2', 'navigate', JSON.stringify({ url: 'https://example.com/two' })),
+        ],
+      })
+      .mockImplementationOnce(async (options: Parameters<typeof streamChatCompletion>[0]) => {
+        options.onDelta('final');
+        return { toolCalls: [] };
+      });
+
+    const text = await runAgentTurn(
+      makeOptions({ settings: rememberSettings, tabs, confirmAction }),
+    );
+
+    expect(confirmAction).toHaveBeenCalledTimes(1);
+    expect(rememberSettings.gate.autoApprove.navigation).toBe(true);
+    expect(tabs.navigate).toHaveBeenCalledTimes(2);
+    expect(text).toContain('[Action] navigate → https://example.com/one — done:');
+    expect(text).toContain('[Action] navigate → https://example.com/two — auto-approved:');
   });
 });
 

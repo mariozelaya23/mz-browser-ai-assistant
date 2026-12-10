@@ -13,7 +13,14 @@ import {
   unavailablePageNote,
   wrapPageData,
 } from '@/lib/context';
-import type { ChatCompletionTool, PageExtraction } from '@/types';
+import type { ActionCategory, ChatCompletionTool, PageExtraction } from '@/types';
+
+/** User decision on one confirmation prompt (story 3.x, E03-REQ-13). */
+export interface ConfirmDecision {
+  approved: boolean;
+  /** True when the user asked to remember this category ("Don't ask again"). */
+  remember?: boolean;
+}
 
 /** Dependencies a tool executor may need; injected to keep the registry testable. */
 export interface ToolContext {
@@ -24,11 +31,22 @@ export interface ToolContext {
   tabs?: TabOperations;
   /** URL prefix for web_search; blank = DuckDuckGo (E03-REQ-06). */
   searchEngine: string;
-  /** Confirmation gate (AD-4): persisted setting + panel confirm requester. */
+  /** Confirmation gate (AD-4): persisted settings + panel confirm requester. */
   gate?: {
     confirmEnabled: boolean;
-    /** Resolves true only when the user confirms; a missing callback declines (fail closed). */
-    confirm?: (info: { tool: string; target: string }) => Promise<boolean>;
+    /** Per-category standing approval (story 3.x, E03-REQ-12); absent = none. */
+    autoApprove?: Partial<Record<ActionCategory, boolean>>;
+    /**
+     * Resolves the user's decision; a missing callback declines (fail closed).
+     * `category` is null for a mutating tool without one (E03-REQ-13).
+     */
+    confirm?: (info: {
+      tool: string;
+      target: string;
+      category: ActionCategory | null;
+    }) => Promise<ConfirmDecision>;
+    /** Notified when the user's remembered approval lands on a category. */
+    onAutoApprove?: (category: ActionCategory) => void;
   };
 }
 
@@ -63,6 +81,11 @@ interface ToolDefinition {
   description: string;
   /** True for mutating tools; drives the epic-3 confirmation gate (AD-4). */
   mutates: boolean;
+  /**
+   * Auto-approve category (story 3.x, E03-REQ-12); null/absent means the tool
+   * can never be auto-approved and always prompts when the gate is on.
+   */
+  category?: ActionCategory;
   parameters: ChatCompletionTool['function']['parameters'];
   /** Sync pre-flight: argument shape + URL policy. Null passes. */
   validate?: (args: Record<string, unknown>, ctx: ToolContext) => ToolValidation | null;
@@ -88,6 +111,7 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
     description:
       'Navigate the active tab to an http(s) URL. This changes browser state and needs the user\'s confirmation.',
     mutates: true,
+    category: 'navigation',
     parameters: {
       type: 'object',
       properties: {
@@ -107,6 +131,7 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
     description:
       'Open a new browser tab for an http(s) URL. This changes browser state and needs the user\'s confirmation.',
     mutates: true,
+    category: 'navigation',
     parameters: {
       type: 'object',
       properties: {
@@ -127,6 +152,7 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
       'Open a search-results tab for a query (DuckDuckGo by default, or the configured engine). ' +
       'This changes browser state and needs the user\'s confirmation.',
     mutates: true,
+    category: 'search',
     parameters: {
       type: 'object',
       properties: {
@@ -303,7 +329,8 @@ function urlPolicyValidation(key: string) {
  * arguments, executor failures, refusals, and declines come back as strings the
  * agent loop feeds to the model as the tool result. Mutating tools run through
  * the gate before execution (AD-4): validate → confirm → execute, and their
- * outcome is recorded in the returned action-log line.
+ * outcome is recorded in the returned action-log line. A category that is
+ * auto-approved (E03-REQ-12) skips the confirm step and logs as auto-approved.
  */
 export async function dispatchTool(
   name: string,
@@ -346,6 +373,7 @@ export async function dispatchTool(
     return { content, log };
   }
 
+  let autoApproved = false;
   if (tool.mutates) {
     if (!ctx.tabs) {
       return {
@@ -354,16 +382,25 @@ export async function dispatchTool(
       };
     }
     if (ctx.gate?.confirmEnabled) {
-      const confirm = ctx.gate.confirm;
-      // Fail closed: a missing confirm requester counts as a decline.
-      const approved = confirm
-        ? await confirm({ tool: name, target }).catch(() => false)
-        : false;
-      if (!approved) {
-        return {
-          content: `Declined: the user did not confirm "${name}" on ${target}. Do not retry this action unless the user asks again.`,
-          log: `[Action] ${name} → ${target} — declined by the user`,
-        };
+      const category = tool.category ?? null;
+      // Auto-approved categories skip the prompt (E03-REQ-12); a tool without
+      // a category always prompts and can never be remembered (E03-REQ-13).
+      autoApproved = category ? ctx.gate.autoApprove?.[category] === true : false;
+      if (!autoApproved) {
+        const confirm = ctx.gate.confirm;
+        // Fail closed: a missing confirm requester counts as a decline.
+        const decision = confirm
+          ? await confirm({ tool: name, target, category }).catch(() => null)
+          : null;
+        if (!decision?.approved) {
+          return {
+            content: `Declined: the user did not confirm "${name}" on ${target}. Do not retry this action unless the user asks again.`,
+            log: `[Action] ${name} → ${target} — declined by the user`,
+          };
+        }
+        if (category && decision.remember) {
+          ctx.gate.onAutoApprove?.(category);
+        }
       }
     }
   }
@@ -375,7 +412,8 @@ export async function dispatchTool(
     if (!tool.mutates && content.startsWith('Refused:') && tool.target) {
       return { content, log: `[Action] ${name} → ${target} — refused: ${content.slice(9)}` };
     }
-    const log = tool.mutates ? `[Action] ${name} → ${target} — done: ${content}` : null;
+    const outcome = autoApproved ? 'auto-approved' : 'done';
+    const log = tool.mutates ? `[Action] ${name} → ${target} — ${outcome}: ${content}` : null;
     return { content, log };
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'unknown error';

@@ -1,4 +1,4 @@
-# ARCHITECTURE — Browser AI Assistant (working document)
+# ARCHITECTURE — MZ browser AI Assistant (working document)
 
 Living operational summary. The **authoritative** architecture artifact was produced in Phase 2
 (2026-12-09) by the BMad architect flow: `_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md`
@@ -111,10 +111,19 @@ persist with the assistant message on successful turns; the background owns the 
 operations (`navigate`, `open_tab`, `listTabs`, `activateTab`, `get`) and the panel renders the
 Confirm/Decline bar. Durable action logging on failed turns is deferred (see `deferred-work.md`).
 
+Story 3.4 (2026-12-10) added per-category auto-approve: `ActionCategory` = navigation (`navigate`,
+`open_tab`), search (`web_search`), page actions (future `click`/`type`/`scroll`). With the gate ON
+and a category auto-approved, dispatch executes without prompting and logs `auto-approved`; other
+categories still prompt. The Settings form exposes three toggles (default off, disabled while the
+gate is off), and the confirm bar offers "Don't ask again for this category". The panel persists only
+that category key via `saveAutoApprove` (AD-6: settings writes stay in the panel; single-key writes
+avoid clobbering a concurrent Settings save), while the agent loop updates the live turn settings so
+later calls in the same turn skip the prompt. The `page-actions` category is inert until story 3.2.
+
 Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web_search`,
 `click`, `type`, `scroll`; optional `screenshot` (vision models only; decision in FOLLOWUP).
-Registry status: `get_page` (2.1), `navigate`/`open_tab`/`web_search`/`list_tabs`/`switch_tab` (3.1)
-are built; `click`/`type`/`scroll` (3.2) and `screenshot` (3.3) are not.
+Registry status: `get_page` (2.1), `navigate`/`open_tab`/`web_search`/`list_tabs`/`switch_tab` (3.1),
+per-category auto-approve (3.4); `click`/`type`/`scroll` (3.2) and `screenshot` (3.3) are not built.
 
 ## Context, memory, token budget
 
@@ -134,8 +143,11 @@ are built; `click`/`type`/`scroll` (3.2) and `screenshot` (3.3) are not.
 - Confirmation gate for mutating actions (default ON, toggle in settings) — implemented 2026-12-10:
   enforced in `lib/tools.ts` dispatch (AD-4), prompted/answered over the panel port; the panel never
   decides. Decline is recorded and fed back to the model.
-- Action log in transcript: `[Action] tool → target — done|declined|refused|failed` lines stream with
-  the assistant text and persist with successful turns; durability on failed turns is deferred.
+- Per-category auto-approve (2026-12-10): navigation & tabs, web search, page actions; default off;
+  a standing user confirmation that skips prompts only for approved categories (INV-2 still holds).
+- Action log in transcript: `[Action] tool → target — done|declined|refused|failed|auto-approved`
+  lines stream with the assistant text and persist with successful turns; durability on failed turns
+  is deferred.
 - URL blocklist: never act on `chrome://`, `edge://`, Web Store, etc.; mutating tab targets must also
   be http(s). Blocked targets are refused before prompting and reported to the model.
 - Page content always wrapped as data (`<page_data>`); tab overview data is wrapped in `<tabs_data>`;

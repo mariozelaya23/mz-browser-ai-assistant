@@ -17,6 +17,23 @@ refine = true
 references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-4, AD-7)", "safety — _local/ARCHITECTURE.md (section Action safety)"]
 
 [[entry]]
+id = 4
+type = "story"
+title = "Auto-approve browser actions by category"
+description = "Per-category auto-approve for navigation and tabs, web search, and page actions, configured in Settings or remembered from a confirmation prompt; auto-approved actions skip the prompt, are logged as auto-approved, and other categories still prompt."
+verify = "With navigation and tabs auto-approved and the gate ON, 'open a tab and search for X' opens the tab without a prompt but still prompts for the web search; choosing 'Don't ask again' on a prompt makes the next action in that category run unprompted and appear in the transcript as auto-approved."
+covers = ["E03-REQ-12", "E03-REQ-13", "E03-REQ-14", "E03-REQ-15"]
+okrs = ["OKR-3"]
+invariants = ["INV-2", "INV-4"]
+context = ["_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md", "_local/ARCHITECTURE.md"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-4)", "safety — _local/ARCHITECTURE.md (section Action safety)"]
+notes = ["Page actions applies to click/type/scroll when story 3.2 lands; the category toggle ships now."]
+
+[[entry]]
 id = 2
 type = "story"
 title = "Click, type, and scroll on the page"
