@@ -1,19 +1,28 @@
-// Agent core (AD-2): every provider call originates here. The side panel
-// connects a runtime port named "chat"; a chat_send triggers one streamed
-// chat-completions call whose tokens flow back over the port. Failures map to
-// the { step, message } envelope; raw provider bodies are never logged and
-// there is no automatic retry.
+// Agent core (AD-2): every provider call and the agent loop originate here. The
+// side panel connects a runtime port named "chat"; a chat_send triggers one
+// agent turn — fresh active-page extraction, streamed chat-completions rounds
+// with tool dispatch, tokens flowing back over the port. Failures map to the
+// { step, message } envelope; raw provider bodies are never logged and there is
+// no automatic retry.
 
-import { ProviderCallError, listModels, streamChatCompletion } from '@/lib/client';
+import { ProviderCallError, listModels } from '@/lib/client';
+import { runAgentTurn } from '@/lib/agent-loop';
+import { isBlockedPageUrl } from '@/lib/context';
 import { listConversations, loadMessages, persistTurn } from '@/lib/db';
 import { loadSettings } from '@/lib/settings';
 import { setPanelBehaviorOnActionClick } from '@/lib/platform';
 import type {
+  BackgroundToContent,
   BackgroundToPanel,
   ChatMessage,
+  ContentToBackground,
+  PageExtraction,
   PanelToBackground,
   ProviderError,
 } from '@/types';
+
+/** Upper bound on waiting for one content-script extraction. */
+const PAGE_EXTRACT_TIMEOUT_MS = 10000;
 
 export default defineBackground(() => {
   void setPanelBehaviorOnActionClick();
@@ -69,24 +78,21 @@ async function handleChatSend(
       );
     }
 
-    const messages: ChatMessage[] = [...message.history, { role: 'user', content: message.text }];
-    let assistantText = '';
-    await streamChatCompletion({
-      preset: settings.provider.preset,
-      apiKey: settings.provider.apiKey,
-      model: settings.provider.model,
-      baseUrl: settings.provider.baseUrl,
+    const history: ChatMessage[] = [...message.history, { role: 'user', content: message.text }];
+    const assistantText = await runAgentTurn({
+      settings,
       sessionId: message.sessionId,
-      messages,
+      history,
+      extractPage: extractActivePage,
       signal,
       onDelta: (delta) => {
-        assistantText += delta;
         post({ type: 'stream_chunk', sessionId: message.sessionId, delta });
       },
     });
     // Persist only on success (PERSIST_ON_SUCCESS): user + assistant messages in
-    // one transaction. A failure here never breaks the stream — it is logged and
-    // the turn is not retried.
+    // one transaction. Tool calls/results and page text stay loop-internal and
+    // are never persisted (AD-5). A failure here never breaks the stream — it is
+    // logged and the turn is not retried.
     try {
       const persisted = await persistTurn(message.conversationId, message.text, assistantText);
       if (persisted.conversationCreated) {
@@ -119,6 +125,72 @@ function toProviderError(error: unknown): ProviderError {
     step: 'unknown',
     message: 'Unexpected background error while contacting the provider.',
   };
+}
+
+/**
+ * Fresh extraction of the active tab (AD-5, INV-4): resolves null for
+ * browser-internal pages, missing tabs, no content-script receiver, timeouts,
+ * or any other failure — the agent loop then uses the unavailable note.
+ */
+async function extractActivePage(): Promise<PageExtraction | null> {
+  try {
+    const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const tab = tabs[0];
+    if (!tab?.id || !tab.url || isBlockedPageUrl(tab.url)) {
+      return null;
+    }
+    return await requestPageExtraction(tab.id);
+  } catch {
+    return null;
+  }
+}
+
+/** Sends one page_extract request to the tab, resolving null on timeout or error. */
+function requestPageExtraction(tabId: number): Promise<PageExtraction | null> {
+  return new Promise((resolve) => {
+    const requestId = crypto.randomUUID();
+    const request: BackgroundToContent = { type: 'page_extract', requestId };
+    const finish = (value: PageExtraction | null) => {
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null), PAGE_EXTRACT_TIMEOUT_MS);
+    try {
+      chrome.tabs.sendMessage(
+        tabId,
+        request,
+        (response: ContentToBackground | undefined) => {
+          if (chrome.runtime.lastError) {
+            finish(null);
+            return;
+          }
+          if (
+            response?.type === 'page_extract_result' &&
+            response.requestId === requestId &&
+            isPageExtraction(response.extraction)
+          ) {
+            finish(response.extraction);
+          } else {
+            finish(null);
+          }
+        },
+      );
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+function isPageExtraction(value: unknown): value is PageExtraction {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  const candidate = value as Partial<PageExtraction>;
+  return (
+    typeof candidate.title === 'string' &&
+    typeof candidate.url === 'string' &&
+    typeof candidate.text === 'string'
+  );
 }
 
 async function handleListModels(

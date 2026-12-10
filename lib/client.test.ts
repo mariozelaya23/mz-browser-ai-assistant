@@ -7,7 +7,7 @@ import {
   streamChatCompletion,
   USER_AGENT,
 } from './client';
-import type { ChatMessage } from '@/types';
+import type { ChatCompletionTool, ChatMessage } from '@/types';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -215,6 +215,115 @@ describe('streamChatCompletion', () => {
       }),
     ).rejects.toMatchObject({ step: 'stream', message: 'overloaded' });
     expect(deltas).toEqual(['Hi']);
+  });
+
+  it('omits tools from the request body when none are provided', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      sseResponse(['data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n']),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await streamChatCompletion({
+      preset: 'openrouter',
+      apiKey: 'k',
+      model: 'm',
+      sessionId: 's',
+      messages,
+      onDelta: () => undefined,
+    });
+
+    expect(result).toEqual({ toolCalls: [] });
+    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
+    expect(body).toEqual({ model: 'm', messages, stream: true });
+  });
+
+  it('sends tools and accumulates delta.tool_calls fragments by index', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      sseResponse([
+        `data: ${JSON.stringify({
+          choices: [
+            { delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'get_' } }] } },
+          ],
+        })}\n\n`,
+        `data: ${JSON.stringify({
+          choices: [{ delta: { tool_calls: [{ index: 0, function: { name: 'page' } }] } }],
+        })}\n\n`,
+        `data: ${JSON.stringify({
+          choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '{"a":' } }] } }],
+        })}\n\n`,
+        `data: ${JSON.stringify({
+          choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '1}' } }] } }],
+        })}\n\n`,
+        '\ndata: [DONE]\n\n',
+      ]),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const tools: ChatCompletionTool[] = [
+      {
+        type: 'function',
+        function: { name: 'get_page', description: 'd', parameters: { type: 'object', properties: {} } },
+      },
+    ];
+    const deltas: string[] = [];
+    const result = await streamChatCompletion({
+      preset: 'openrouter',
+      apiKey: 'k',
+      model: 'm',
+      sessionId: 's',
+      messages,
+      tools,
+      onDelta: (text) => deltas.push(text),
+    });
+
+    expect(result).toEqual({
+      toolCalls: [
+        { id: 'c1', type: 'function', function: { name: 'get_page', arguments: '{"a":1}' } },
+      ],
+    });
+    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
+    expect(body.tools).toEqual(tools);
+    expect(deltas).toEqual([]);
+  });
+
+  it('orders multiple interleaved tool calls by stream index and skips nameless fragments', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse([
+          `data: ${JSON.stringify({
+            choices: [
+              { delta: { tool_calls: [{ index: 1, id: 'c2', function: { name: 'b_tool' } }] } },
+            ],
+          })}\n\n`,
+          `data: ${JSON.stringify({
+            choices: [
+              { delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'a_tool' } }] } },
+            ],
+          })}\n\n`,
+          `data: ${JSON.stringify({
+            choices: [{ delta: { tool_calls: [{ index: 2, id: 'c3' }] } }],
+          })}\n\n`,
+          '\ndata: [DONE]\n\n',
+        ]),
+      ),
+    );
+
+    const result = await streamChatCompletion({
+      preset: 'openrouter',
+      apiKey: 'k',
+      model: 'm',
+      sessionId: 's',
+      messages,
+      onDelta: () => undefined,
+    });
+
+    expect(result).toEqual({
+      toolCalls: [
+        { id: 'c1', type: 'function', function: { name: 'a_tool', arguments: '' } },
+        { id: 'c2', type: 'function', function: { name: 'b_tool', arguments: '' } },
+      ],
+    });
   });
 });
 

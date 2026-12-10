@@ -4,3 +4,7 @@
   summary: OpenCode Go's custom User-Agent is set via a fetch header that Chromium strips (forbidden header name), so the Go requirement may not be met from the extension.
   evidence: UA-strip is certain per the Fetch spec; the Node test allows setting UA and gives false confidence. Whether Go actually rejects session-header-only clients is unsettled — settled by the FOLLOWUP #4 hitl real-key call from the loaded extension. The OpenCode Pay-as-you-go preset is the guaranteed fallback.
   resolved: 2026-12-09 (hitl) — the OpenCode Go gateway accepted a session-header-only request from the loaded extension (UA stripped); streaming worked end-to-end. See FOLLOWUP #4.
+
+- source_plan: `_bmad-output/initiative-browser-ai-assistant/tickets/epic-page-reading/tickets/story-assistant-answers-from-the-live-page-plan.md`
+  summary: Tool-call delta accumulation trusts spec-required fields — a provider/gateway emitting `delta.tool_calls` fragments without `index` (silently dropped) or without `id` (empty `tool_call_id` fed back) would degrade the tool loop unverified.
+  evidence: `lib/client.ts` drops fragments lacking `index` and keeps entries whose `id` never arrives; no target provider was shown to emit those shapes (OpenAI spec requires both). Unverified medium if true — settled by the real-key hitl `get_page` round-trip, which also resolves FOLLOWUP #4(b) gateway tool-calling fidelity.

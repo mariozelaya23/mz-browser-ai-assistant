@@ -39,9 +39,41 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
 };
 
+/** One model-requested tool call (OpenAI chat-completions shape, AD-7). */
+export interface ToolCall {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
+}
+
+/** Model-facing tool definition (registry output only, AD-7). */
+export interface ChatCompletionTool {
+  type: 'function';
+  function: {
+    name: string;
+    description: string;
+    parameters: {
+      type: 'object';
+      properties: Record<string, { type: string; description?: string }>;
+      required?: string[];
+    };
+  };
+}
+
+/** Live page read by the content script (extraction, AD-5). */
+export interface PageExtraction {
+  title: string;
+  url: string;
+  text: string;
+}
+
 export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  /** Assistant messages only: tool calls requested in this reply. Loop-internal; never persisted. */
+  toolCalls?: ToolCall[];
+  /** Tool messages only: id of the tool call this result answers. Loop-internal; never persisted. */
+  toolCallId?: string;
 }
 
 /** Row of the Dexie `conversations` table (written only by the background, AD-6). */
@@ -65,7 +97,7 @@ export interface StoredMessage {
 }
 
 /** Failure envelope surfaced in the panel; raw provider bodies are never logged. */
-export type ErrorStep = 'settings' | 'connect' | 'stream' | 'store' | 'unknown';
+export type ErrorStep = 'settings' | 'connect' | 'stream' | 'store' | 'tools' | 'unknown';
 
 export interface ProviderError {
   step: ErrorStep;
@@ -117,3 +149,11 @@ export type BackgroundToPanel =
       conversationId: string;
       messages: StoredMessage[];
     };
+
+/** Background -> content script messages (AD-2: the content script only reads the DOM). */
+export type BackgroundToContent = { type: 'page_extract'; requestId: string };
+
+/** Content script -> background responses to the messages above. */
+export type ContentToBackground =
+  | { type: 'page_extract_result'; requestId: string; extraction: PageExtraction }
+  | { type: 'page_extract_error'; requestId: string };

@@ -31,7 +31,10 @@
    header (forbidden header), but the OpenCode Go gateway **accepted a session-header-only request** —
    a real-key Go call streamed a reply from the loaded extension. The custom-UA requirement is not
    enforceable from the extension and is not needed; PAYG remains the no-header fallback.
-   (b) tool-calling fidelity through the gateway's API-translation layer (epic 3). (c) CORS is
+   (b) tool-calling fidelity through the gateway's API-translation layer (epic 3). Story 2.1 ships the
+   tool loop; its hitl probes this first with a real `get_page` round-trip. The related deferral
+   (client robustness to tool-call delta fragments missing spec-required `index`/`id` fields) is
+   recorded in `deferred-work.md` and settles with the same probe. (c) CORS is
    bypassed by `<all_urls>` host permission.
 5. **IndexedDB availability inside the MV3 service worker** — **RESOLVED 2026-12-09 (hitl):** story
    1.2 ships Dexie over IndexedDB in the background; after closing and reopening the browser both

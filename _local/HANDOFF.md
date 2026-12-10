@@ -29,7 +29,7 @@ Mario Zelaya / mariozelaya23@gmail.com).
 
 Node v22.13.0 · npm 11.21.3 · git 2.47.1 · uv 0.7.19 · Windows (PowerShell 5.1) · Kilo CLI.
 
-## State after Phase 3 + story 1.2 (2026-12-09)
+## State after Phase 3 + stories 1.1–2.1 (2026-12-09)
 
 Phase 1 (commit `b7f7e9d`): git init; BMad V7 installed; `bmad setup`; `_local/` docs.
 Phase 2 (commit `70ab51d`): all planning artifacts produced, validated, and **approved by the user**.
@@ -86,19 +86,51 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   listed in the switcher and each resumed with its own history (OKR-1 Good band: multiple
   conversations coexist and switch cleanly). This also confirms IndexedDB works inside the MV3
   service worker — FOLLOWUP #5 resolved, no `chrome.storage.local` fallback needed.
+- **Story 2.1 "Assistant answers from the live page" built (2026-12-09):** the content-script page
+  reader + `get_page` tool + tool-execution loop are born (AD-3, AD-5, AD-7). New `lib/context.ts`
+  (system prompt with the never-instructions rule, `<page_data>` data wrapper as a trailing user-role
+  block, `buildTurnContext`, `isBlockedPageUrl` INV-4 gate), `lib/tools.ts` (AD-7 registry, `get_page`,
+  `mutates: false`, error-string dispatch), `lib/agent-loop.ts` (`runAgentTurn`: fresh extraction per
+  turn → streamed rounds → registry dispatch → results fed back; hardcoded 10-round cap, new `'tools'`
+  error step). `lib/client.ts` gained `tools` in the body + `delta.tool_calls` accumulation (returns
+  `{ toolCalls }`); `entrypoints/content` answers `page_extract` (innerText, 20k cap); the background
+  resolves the active tab (`lastFocusedWindow`), gates it through the blocklist, and messages the
+  content script with a timeout — any failure yields the unavailable note and the turn continues
+  (E02-REQ-03). `types.ts` extended; persistence unchanged (user+assistant only; tool results stay
+  loop-internal). Verification green: typecheck, 78 Vitest tests, lint, build. Quick-lens review:
+  2 patches applied (blocklist `brave:`/`chrome-untrusted:`; trailing-dot Web Store host), 1 deferred
+  (tool-call delta field robustness — `deferred-work.md`, settled by the hitl `get_page` probe),
+  1 false. Plan status `built`
+  (`tickets/epic-page-reading/tickets/story-assistant-answers-from-the-live-page-plan.md`).
+  **Story 2.1 is awaiting hitl** (human: load unpacked + real key — seed-page Q&A, navigate
+  follow-up, `chrome://` unavailable; optional: force a `get_page` call to probe gateway tool
+  fidelity, FOLLOWUP #4(b)). Budget truncation / rolling summary / configurable cap are story 2.2;
+  browser actions (epic 3) are NOT built.
 
-## Next conversation: story 2.1 (page reading)
+## Next conversation: story 2.1 hitl, then story 2.2 (context budget)
 
-Story 1.2 is built, verified, hitl-confirmed, and committed (FOLLOWUP #5 resolved — MV3-worker
-IndexedDB works). Build story 2.1 "Assistant answers from the live page"
-(`tickets/epic-page-reading/tickets/story-assistant-answers-from-the-live-page.md`) with `bmad-build`:
-the content-script reader + `get_page` tool + context assembly (AD-3, AD-5, AD-7). Do NOT build
-browser actions (epic 3) yet. Follow the phase rules each phase: implement → test → commit only if
-clean → update all four `_local/` docs → handoff instructions. A fresh invocation for 2.1:
+Story 2.1 is built, verified green, quick-lens reviewed, and committed — but **not yet hitl-confirmed**
+(hitl is human: load unpacked + real key). Next conversation: (1) run the story 2.1 hitl demo — on
+three seed pages (article, docs site, web app) ask "what is this page about?" and check the answer
+cites live content; navigate to a different page and ask a follow-up (answer reflects the new page,
+previous page text never appears); open a `chrome://` tab and ask (assistant states content is
+unavailable, turn completes); optional but recommended: ask the assistant to re-read/use the page tool
+to force a real `get_page` round-trip through the provider gateway (probes FOLLOWUP #4(b) tool-calling
+fidelity + the deferred delta-shape robustness item). Then (2) record the hitl result in the four
+`_local/` docs (commit if clean), and (3) build story 2.2 "Long conversations stay within the context
+budget"
+(`_bmad-output/initiative-browser-ai-assistant/tickets/epic-page-reading/tickets/story-long-conversations-stay-within-budget.md`)
+with `bmad-build` — budget truncation (E02-REQ-04), rolling summary (E02-REQ-05), configurable
+tool-call cap + partial results (E02-REQ-07; make `MAX_TOOL_ROUNDS` configurable, sanity-check the
+FOLLOWUP #20 defaults). Do NOT build browser actions (epic 3) yet. Follow phase rules each phase:
+implement → test → commit only if clean → update all four `_local/` docs → handoff instructions. A
+fresh invocation:
 
-> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Story 1.2 (Dexie persistence + resume) is
-> built, hitl-confirmed, and committed. Build story 2.1 "Assistant answers from the live page"
-> (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-page-reading/tickets/story-assistant-answers-from-the-live-page.md`)
+> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Story 2.1 (page reading + get_page tool loop)
+> is built and committed but awaiting hitl. Run the story 2.1 hitl demo (seed-page Q&A, navigate
+> follow-up, `chrome://` unavailable; optionally force a `get_page` round-trip), record the result in
+> the `_local/` docs, then build story 2.2 "Long conversations stay within the context budget"
+> (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-page-reading/tickets/story-long-conversations-stay-within-budget.md`)
 > using `bmad-build`. Do NOT build browser actions (epic 3) yet. Load-unpacked and real-key steps are
 > human (hitl). Follow phase rules: implement → test → commit only if clean → update all four `_local/`
 > docs → handoff instructions.

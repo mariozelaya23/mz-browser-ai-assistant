@@ -74,6 +74,16 @@ summary + **fresh** page extraction, truncated to token budget) → streaming LL
 schemas → tool calls executed (read-only auto; mutating actions gated by user confirmation,
 default ON) → results fed back → loop → final answer streamed to panel → persist to IndexedDB.
 
+Story 2.1 (2026-12-09) implemented the read side of that flow: `entrypoints/content` answers
+`page_extract` with `{ title, url, text }` (innerText, 20k char safety cap); `lib/context.ts`
+assembles each turn as system prompt (never-instructions rule) + history + a trailing `<page_data>`
+user-role block (INV-3) and owns the INV-4 blocklist (`isBlockedPageUrl`, checked in the background
+before any content-script message); `lib/tools.ts` is the AD-7 registry (`get_page`, `mutates: false`,
+schema + executor + flag declared once); `lib/agent-loop.ts` runs the turn loop (fresh extraction per
+turn → streamed rounds → registry dispatch → results fed back; hardcoded 10-round cap, `'tools'`
+error). Budget truncation, rolling summary, and the configurable cap remain story 2.2; mutating tools
+and the gate remain epic 3.
+
 Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web_search`,
 `click`, `type`, `scroll`; optional `screenshot` (vision models only; decision in FOLLOWUP).
 

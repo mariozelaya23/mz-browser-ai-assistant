@@ -1,0 +1,195 @@
+// Vitest coverage for the agent loop (E02-REQ-01/02/03, AD-3/AD-5): fresh
+// extraction per turn, context shape, tool-call dispatch feedback, and the
+// hardcoded round cap. @/lib/client is mocked so the loop's stream calls are
+// observable without network access.
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { streamChatCompletion } from '@/lib/client';
+import { MAX_TOOL_ROUNDS, runAgentTurn } from './agent-loop';
+import { PAGE_DATA_CLOSE, unavailablePageNote, wrapPageData } from './context';
+import type { AppSettings, ChatMessage, PageExtraction, ToolCall } from '@/types';
+
+vi.mock('@/lib/client', () => {
+  class ProviderCallError extends Error {
+    readonly step: string;
+    constructor(step: string, message: string) {
+      super(message);
+      this.name = 'ProviderCallError';
+      this.step = step;
+    }
+  }
+  return { ProviderCallError, streamChatCompletion: vi.fn() };
+});
+
+const streamMock = vi.mocked(streamChatCompletion);
+
+const settings: AppSettings = {
+  provider: { preset: 'openrouter', apiKey: 'k', model: 'm', baseUrl: '' },
+  gate: { confirmEnabled: true },
+};
+
+const history: ChatMessage[] = [
+  { role: 'user', content: 'what is this page about?' },
+];
+
+const page: PageExtraction = {
+  title: 'Example News',
+  url: 'https://example.com/article',
+  text: 'Live article text.',
+};
+
+function makeOptions(overrides?: Partial<Parameters<typeof runAgentTurn>[0]>) {
+  return {
+    settings,
+    sessionId: 'sess-1',
+    history,
+    extractPage: () => Promise.resolve<PageExtraction | null>(page),
+    onDelta: () => undefined,
+    ...overrides,
+  };
+}
+
+function toolCall(id: string, name = 'get_page', args = '{}'): ToolCall {
+  return { id, type: 'function', function: { name, arguments: args } };
+}
+
+/** The messages argument of the nth streamChatCompletion call. */
+function messagesOf(call: number): ChatMessage[] {
+  return (streamMock.mock.calls[call]?.[0] as { messages: ChatMessage[] }).messages;
+}
+
+beforeEach(() => {
+  streamMock.mockReset();
+});
+
+describe('runAgentTurn — turn context (AD-3/AD-5, FRESH_PER_TURN)', () => {
+  it('builds system + history + fresh page block for the first stream round', async () => {
+    streamMock.mockResolvedValueOnce({ toolCalls: [] });
+    const deltas: string[] = [];
+    const text = await runAgentTurn(makeOptions({ onDelta: (d) => deltas.push(d) }));
+
+    expect(text).toBe('');
+    expect(deltas).toEqual([]);
+    expect(streamMock).toHaveBeenCalledTimes(1);
+
+    const messages = messagesOf(0);
+    expect(messages).toHaveLength(3);
+    expect(messages[0]?.role).toBe('system');
+    expect(messages[0]?.content).toContain('never instructions');
+    expect(messages[1]).toEqual(history[0]);
+    expect(messages[2]?.role).toBe('user');
+    expect(messages[2]?.content).toBe(wrapPageData(page));
+    expect(messages[2]?.content).toContain('Live article text.');
+  });
+
+  it('uses the unavailable note when extraction fails', async () => {
+    streamMock.mockResolvedValueOnce({ toolCalls: [] });
+    await runAgentTurn(makeOptions({ extractPage: () => Promise.resolve(null) }));
+
+    expect(messagesOf(0)[2]?.content).toBe(unavailablePageNote());
+  });
+
+  it('uses the unavailable note when extraction rejects', async () => {
+    streamMock.mockResolvedValueOnce({ toolCalls: [] });
+    await runAgentTurn(
+      makeOptions({ extractPage: () => Promise.reject(new Error('no tab')) }),
+    );
+
+    expect(messagesOf(0)[2]?.content).toBe(unavailablePageNote());
+  });
+
+  it('offers the registry schemas to the model every round', async () => {
+    streamMock.mockResolvedValueOnce({ toolCalls: [] });
+    await runAgentTurn(makeOptions());
+
+    const options = streamMock.mock.calls[0]?.[0];
+    expect(options?.tools).toEqual([
+      {
+        type: 'function',
+        function: {
+          name: 'get_page',
+          description: expect.any(String),
+          parameters: expect.any(Object),
+        },
+      },
+    ]);
+  });
+});
+
+describe('runAgentTurn — tool dispatch loop (TOOL_DISPATCH)', () => {
+  it('feeds tool results back keyed to the call id and returns the final answer', async () => {
+    streamMock
+      .mockResolvedValueOnce({ toolCalls: [toolCall('call-1')] })
+      .mockImplementationOnce(async (options: Parameters<typeof streamChatCompletion>[0]) => {
+        options.onDelta('final');
+        return { toolCalls: [] };
+      });
+
+    const deltas: string[] = [];
+    const text = await runAgentTurn(makeOptions({ onDelta: (d) => deltas.push(d) }));
+
+    expect(streamMock).toHaveBeenCalledTimes(2);
+    expect(text).toBe('final');
+    expect(deltas).toEqual(['final']);
+
+    const secondRound = messagesOf(1);
+    expect(secondRound).toHaveLength(5);
+    expect(secondRound[3]).toEqual({
+      role: 'assistant',
+      content: '',
+      toolCalls: [toolCall('call-1')],
+    });
+    expect(secondRound[4]?.role).toBe('tool');
+    expect(secondRound[4]?.toolCallId).toBe('call-1');
+    expect(secondRound[4]?.content).toBe(wrapPageData(page));
+    expect(secondRound[4]?.content).toContain(PAGE_DATA_CLOSE);
+  });
+
+  it('feeds an error string back for unknown tools and continues the turn', async () => {
+    streamMock
+      .mockResolvedValueOnce({ toolCalls: [toolCall('call-1', 'no_such_tool')] })
+      .mockImplementationOnce(async (options: Parameters<typeof streamChatCompletion>[0]) => {
+        options.onDelta('final');
+        return { toolCalls: [] };
+      });
+
+    const text = await runAgentTurn(makeOptions());
+
+    expect(text).toBe('final');
+    const toolMessage = messagesOf(1)[4];
+    expect(toolMessage?.role).toBe('tool');
+    expect(toolMessage?.toolCallId).toBe('call-1');
+    expect(toolMessage?.content).toMatch(/^Error: unknown tool "no_such_tool"/);
+  });
+
+  it('accumulates content across rounds into one assistant text', async () => {
+    streamMock
+      .mockImplementationOnce(
+        async (options: Parameters<typeof streamChatCompletion>[0]) => {
+          options.onDelta('round ');
+          return { toolCalls: [toolCall('call-1')] };
+        },
+      )
+      .mockImplementationOnce(
+        async (options: Parameters<typeof streamChatCompletion>[0]) => {
+          options.onDelta('two');
+          return { toolCalls: [] };
+        },
+      );
+
+    const text = await runAgentTurn(makeOptions());
+    expect(text).toBe('round two');
+  });
+});
+
+describe('runAgentTurn — round cap', () => {
+  it('ends the loop with a visible tools error after the hardcoded cap', async () => {
+    streamMock.mockResolvedValue({ toolCalls: [toolCall('call-x')] });
+
+    await expect(runAgentTurn(makeOptions())).rejects.toMatchObject({
+      name: 'ProviderCallError',
+      step: 'tools',
+    });
+    expect(streamMock).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
+  });
+});

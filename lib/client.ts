@@ -3,7 +3,7 @@
 // headers. Raw provider bodies are never logged; failures surface as parsed
 // provider messages inside a { step, message } envelope.
 
-import type { ChatMessage, ErrorStep, ProviderPreset } from '@/types';
+import type { ChatCompletionTool, ChatMessage, ErrorStep, ProviderPreset, ToolCall } from '@/types';
 
 export class ProviderCallError extends Error {
   readonly step: ErrorStep;
@@ -140,17 +140,28 @@ export interface StreamChatOptions {
   /** Stable uuid per conversation; sent as `x-opencode-session` on OpenCode Go. */
   sessionId: string;
   messages: ChatMessage[];
+  /** Tool schemas offered to the model; omitted from the body when empty (AD-7). */
+  tools?: ChatCompletionTool[];
   signal?: AbortSignal;
   onDelta: (text: string) => void;
 }
 
+/** One streamed `delta.tool_calls` fragment, keyed to a full call by `index`. */
+interface ToolCallDelta {
+  index: number;
+  id?: string;
+  function?: { name?: string; arguments?: string };
+}
+
 interface ChatCompletionChunk {
-  choices?: Array<{ delta?: { content?: string | null } }>;
+  choices?: Array<{ delta?: { content?: string | null; tool_calls?: ToolCallDelta[] } }>;
   error?: { message?: string };
 }
 
-/** Streams an OpenAI chat-completions reply, invoking `onDelta` per content token. */
-export async function streamChatCompletion(options: StreamChatOptions): Promise<void> {
+/** Streams an OpenAI chat-completions reply, invoking `onDelta` per content token and returning the accumulated tool calls. */
+export async function streamChatCompletion(
+  options: StreamChatOptions,
+): Promise<{ toolCalls: ToolCall[] }> {
   const preset = PRESETS[options.preset];
   const url = preset.chatUrl({ baseUrl: options.baseUrl });
   const headers: Record<string, string> = {
@@ -168,6 +179,7 @@ export async function streamChatCompletion(options: StreamChatOptions): Promise<
         model: options.model,
         messages: options.messages,
         stream: true,
+        ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}),
       }),
       signal: options.signal,
     });
@@ -187,6 +199,7 @@ export async function streamChatCompletion(options: StreamChatOptions): Promise<
   }
 
   let done = false;
+  const pendingToolCalls = new Map<number, ToolCall>();
   const parser = createSseParser((data) => {
     if (data === '[DONE]') {
       done = true;
@@ -208,6 +221,28 @@ export async function streamChatCompletion(options: StreamChatOptions): Promise<
     if (typeof delta === 'string' && delta.length > 0) {
       options.onDelta(delta);
     }
+    const deltaToolCalls = chunk.choices?.[0]?.delta?.tool_calls;
+    if (Array.isArray(deltaToolCalls)) {
+      for (const fragment of deltaToolCalls) {
+        if (typeof fragment.index !== 'number') {
+          continue;
+        }
+        let entry = pendingToolCalls.get(fragment.index);
+        if (!entry) {
+          entry = { id: '', type: 'function', function: { name: '', arguments: '' } };
+          pendingToolCalls.set(fragment.index, entry);
+        }
+        if (typeof fragment.id === 'string' && fragment.id && !entry.id) {
+          entry.id = fragment.id;
+        }
+        if (fragment.function?.name) {
+          entry.function.name += fragment.function.name;
+        }
+        if (fragment.function?.arguments) {
+          entry.function.arguments += fragment.function.arguments;
+        }
+      }
+    }
   });
 
   const decoder = new TextDecoder();
@@ -216,7 +251,7 @@ export async function streamChatCompletion(options: StreamChatOptions): Promise<
     for (;;) {
       if (done) {
         await reader.cancel().catch(() => undefined);
-        return;
+        return { toolCalls: collectedToolCalls(pendingToolCalls) };
       }
       const { value, done: streamDone } = await reader.read();
       if (streamDone) {
@@ -227,6 +262,7 @@ export async function streamChatCompletion(options: StreamChatOptions): Promise<
       }
     }
     parser.flush();
+    return { toolCalls: collectedToolCalls(pendingToolCalls) };
   } catch (error) {
     await reader.cancel().catch(() => undefined);
     if (error instanceof ProviderCallError) {
@@ -234,6 +270,14 @@ export async function streamChatCompletion(options: StreamChatOptions): Promise<
     }
     throw new ProviderCallError('stream', 'The reply stream was interrupted before completion.');
   }
+}
+
+/** Orders the accumulated tool calls by stream index; nameless fragments are dropped. */
+function collectedToolCalls(pending: Map<number, ToolCall>): ToolCall[] {
+  return [...pending.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, call]) => call)
+    .filter((call) => call.function.name.length > 0);
 }
 
 export interface ListModelsOptions {
