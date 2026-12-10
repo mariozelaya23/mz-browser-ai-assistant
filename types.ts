@@ -21,7 +21,7 @@ export interface ProviderSettings {
 /**
  * Auto-approve categories for mutating tools (story 3.x, E03-REQ-12/13):
  * navigation covers `navigate`/`open_tab`, search covers `web_search`, and
- * page actions covers the future `click`/`type`/`scroll` tools (inert until 3.2).
+ * page actions covers the `click`/`type`/`scroll` tools (story 3.2).
  */
 export type ActionCategory = 'navigation' | 'search' | 'page-actions';
 
@@ -227,10 +227,38 @@ export type BackgroundToPanel =
       category: ActionCategory | null;
     };
 
-/** Background -> content script messages (AD-2: the content script only reads the DOM). */
-export type BackgroundToContent = { type: 'page_extract'; requestId: string };
+/**
+ * One page action the background asks the content script to perform on the
+ * active page (story 3.2, E03-REQ-07/08). Targets are text the model saw in
+ * `page_data` (innerText), so resolution matches visible text, labels, and
+ * placeholders — never DOM knowledge the model does not have.
+ */
+export type PageActionRequest =
+  | { action: 'click'; target: string }
+  | { action: 'type'; target: string; value: string }
+  | {
+      action: 'scroll';
+      direction: 'up' | 'down' | 'top' | 'bottom';
+      /** Pixels for up/down; clamped to 100–5000 by the actor (default 600). */
+      amount?: number;
+      /** Element to scroll into view instead of the page (by visible text). */
+      target?: string;
+    };
+
+/** Outcome of one performed page action (echoes only model-supplied text, AD-3). */
+export interface PageActionResult {
+  ok: boolean;
+  message: string;
+}
+
+/** Background -> content script messages (AD-2: the content script only reads or acts on the DOM). */
+export type BackgroundToContent =
+  | { type: 'page_extract'; requestId: string }
+  | { type: 'page_action'; requestId: string; action: PageActionRequest };
 
 /** Content script -> background responses to the messages above. */
 export type ContentToBackground =
   | { type: 'page_extract_result'; requestId: string; extraction: PageExtraction }
-  | { type: 'page_extract_error'; requestId: string };
+  | { type: 'page_extract_error'; requestId: string }
+  | { type: 'page_action_result'; requestId: string; result: PageActionResult }
+  | { type: 'page_action_error'; requestId: string; message: string };

@@ -102,6 +102,11 @@ describe('buildTurnContext (INV-3 / DATA_WRAPPER)', () => {
     expect(SYSTEM_PROMPT).toContain('<page_data>');
   });
 
+  it('names the page-action tools and the text-target rule (story 3.2)', () => {
+    expect(SYSTEM_PROMPT).toContain('navigate, open_tab, web_search, click, type, scroll');
+    expect(SYSTEM_PROMPT).toContain('visible page text, labels, and placeholders');
+  });
+
   it('appends the page block as a trailing user message after the history', () => {
     const context = buildTurnContext(history, wrapPageData(page));
     expect(context).toHaveLength(3);

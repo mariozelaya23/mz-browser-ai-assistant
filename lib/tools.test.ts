@@ -11,11 +11,12 @@ import {
   TABS_DATA_CLOSE,
   TOOL_REGISTRY,
   toolSchemas,
+  type PageActionOperations,
   type TabOperations,
   type ToolContext,
 } from './tools';
 import { PAGE_DATA_CLOSE, unavailablePageNote, wrapPageData } from './context';
-import type { PageExtraction } from '@/types';
+import type { PageActionRequest, PageActionResult, PageExtraction } from '@/types';
 
 const page: PageExtraction = {
   title: 'Docs',
@@ -40,11 +41,27 @@ function makeTabs(overrides?: Partial<TabOperations>): TabOperations {
   };
 }
 
+function makePageActions(overrides?: Partial<PageActionOperations>): PageActionOperations {
+  return {
+    run: vi.fn(async (action: PageActionRequest): Promise<PageActionResult> => {
+      if (action.action === 'click') {
+        return { ok: true, message: `clicked "${action.target}"` };
+      }
+      if (action.action === 'type') {
+        return { ok: true, message: `typed into "${action.target}"` };
+      }
+      return { ok: true, message: 'scrolled the page' };
+    }),
+    ...overrides,
+  };
+}
+
 function ctxWith(result: PageExtraction | null, overrides?: Partial<ToolContext>): ToolContext {
   return {
     extractPage: () => Promise.resolve(result),
     pageTokens: 1_000_000,
     tabs: makeTabs(),
+    pageActions: makePageActions(),
     searchEngine: '',
     gate: { confirmEnabled: false },
     ...overrides,
@@ -52,7 +69,7 @@ function ctxWith(result: PageExtraction | null, overrides?: Partial<ToolContext>
 }
 
 describe('TOOL_REGISTRY (AD-7)', () => {
-  it('declares the six story-3.1 tools with their mutates flags', () => {
+  it('declares the registry tools with their mutates flags', () => {
     expect(Object.keys(TOOL_REGISTRY)).toEqual([
       'get_page',
       'navigate',
@@ -60,6 +77,9 @@ describe('TOOL_REGISTRY (AD-7)', () => {
       'web_search',
       'list_tabs',
       'switch_tab',
+      'click',
+      'type',
+      'scroll',
     ]);
     expect(TOOL_REGISTRY['get_page']?.mutates).toBe(false);
     expect(TOOL_REGISTRY['navigate']?.mutates).toBe(true);
@@ -67,9 +87,21 @@ describe('TOOL_REGISTRY (AD-7)', () => {
     expect(TOOL_REGISTRY['web_search']?.mutates).toBe(true);
     expect(TOOL_REGISTRY['list_tabs']?.mutates).toBe(false);
     expect(TOOL_REGISTRY['switch_tab']?.mutates).toBe(false);
+    expect(TOOL_REGISTRY['click']?.mutates).toBe(true);
+    expect(TOOL_REGISTRY['type']?.mutates).toBe(true);
+    expect(TOOL_REGISTRY['scroll']?.mutates).toBe(true);
     for (const tool of Object.values(TOOL_REGISTRY)) {
       expect(tool.parameters.type).toBe('object');
     }
+  });
+
+  it('maps the page-action tools to the page-actions category (story 3.2)', () => {
+    expect(TOOL_REGISTRY['click']?.category).toBe('page-actions');
+    expect(TOOL_REGISTRY['type']?.category).toBe('page-actions');
+    expect(TOOL_REGISTRY['scroll']?.category).toBe('page-actions');
+    expect(TOOL_REGISTRY['click']?.needs).toBe('pageActions');
+    expect(TOOL_REGISTRY['type']?.needs).toBe('pageActions');
+    expect(TOOL_REGISTRY['scroll']?.needs).toBe('pageActions');
   });
 
   it('exposes the model-facing schemas from registry output only', () => {
@@ -128,8 +160,8 @@ describe('dispatchTool — get_page (story 2.1 behavior unchanged)', () => {
 
 describe('dispatchTool — errors', () => {
   it('returns an error string for unknown tools', async () => {
-    const result = await dispatchTool('click', '{}', ctxWith(page));
-    expect(result.content).toMatch(/^Error: unknown tool "click"/);
+    const result = await dispatchTool('fly', '{}', ctxWith(page));
+    expect(result.content).toMatch(/^Error: unknown tool "fly"/);
     expect(result.content).toContain('get_page');
     expect(result.log).toBeNull();
   });
@@ -553,5 +585,277 @@ describe('dispatchTool — tab overview tools (E03-REQ-09)', () => {
   it('rejects a non-integer tab id', async () => {
     const result = await dispatchTool('switch_tab', JSON.stringify({ tabId: 'two' }), ctxWith(page));
     expect(result.content).toMatch(/^Error: tabId must be an integer/);
+  });
+});
+
+describe('dispatchTool — page action tools (E03-REQ-07/08, story 3.2)', () => {
+  it('CLICK: prompts with target and page-actions category, executes on confirm, and logs (INV-2)', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const pageActions = makePageActions();
+    const result = await dispatchTool(
+      'click',
+      JSON.stringify({ target: 'Sign in' }),
+      { ...ctxWith(page), pageActions, gate: { confirmEnabled: true, confirm } },
+    );
+
+    expect(confirm).toHaveBeenCalledWith({
+      tool: 'click',
+      target: 'element "Sign in"',
+      category: 'page-actions',
+    });
+    expect(pageActions.run).toHaveBeenCalledWith({ action: 'click', target: 'Sign in' });
+    expect(result.content).toBe('clicked "Sign in"');
+    expect(result.log).toBe(
+      '[Action] click → element "Sign in" — done: clicked "Sign in"',
+    );
+  });
+
+  it('DECLINE: never runs the actor, reports the decline, and logs it (E03-REQ-02)', async () => {
+    const confirm = vi.fn(async () => ({ approved: false, remember: false }));
+    const pageActions = makePageActions();
+    const result = await dispatchTool(
+      'click',
+      JSON.stringify({ target: 'Sign in' }),
+      { ...ctxWith(page), pageActions, gate: { confirmEnabled: true, confirm } },
+    );
+
+    expect(pageActions.run).not.toHaveBeenCalled();
+    expect(result.content).toMatch(/^Declined:/);
+    expect(result.log).toBe(
+      '[Action] click → element "Sign in" — declined by the user',
+    );
+  });
+
+  it('GATE_OFF: runs the page action without prompting but still logs it', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const pageActions = makePageActions();
+    const result = await dispatchTool(
+      'click',
+      JSON.stringify({ target: 'Sign in' }),
+      { ...ctxWith(page), pageActions, gate: { confirmEnabled: false, confirm } },
+    );
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(pageActions.run).toHaveBeenCalledTimes(1);
+    expect(result.log).toContain('— done:');
+  });
+
+  it('AUTO_APPROVED: page-actions approval skips the prompt and logs as auto-approved (E03-REQ-12/15)', async () => {
+    const confirm = vi.fn(async () => ({ approved: false, remember: false }));
+    const pageActions = makePageActions();
+    const result = await dispatchTool(
+      'scroll',
+      JSON.stringify({ direction: 'down' }),
+      {
+        ...ctxWith(page),
+        pageActions,
+        gate: { confirmEnabled: true, autoApprove: { 'page-actions': true }, confirm },
+      },
+    );
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(pageActions.run).toHaveBeenCalledTimes(1);
+    expect(result.log).toContain('— auto-approved:');
+  });
+
+  it('keeps click gated when only navigation is auto-approved (category isolation)', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const pageActions = makePageActions();
+    await dispatchTool(
+      'click',
+      JSON.stringify({ target: 'Sign in' }),
+      {
+        ...ctxWith(page),
+        pageActions,
+        gate: { confirmEnabled: true, autoApprove: { navigation: true }, confirm },
+      },
+    );
+
+    expect(confirm).toHaveBeenCalledWith({
+      tool: 'click',
+      target: 'element "Sign in"',
+      category: 'page-actions',
+    });
+    expect(pageActions.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('REMEMBER: reports the page-actions category to the caller (E03-REQ-13)', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: true }));
+    const onAutoApprove = vi.fn();
+    await dispatchTool(
+      'type',
+      JSON.stringify({ target: 'search box', value: 'hello' }),
+      {
+        ...ctxWith(page),
+        gate: { confirmEnabled: true, confirm, onAutoApprove },
+      },
+    );
+
+    expect(onAutoApprove).toHaveBeenCalledWith('page-actions');
+  });
+
+  it('TYPE: runs the actor with the field and value, and logs the action', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const pageActions = makePageActions();
+    const result = await dispatchTool(
+      'type',
+      JSON.stringify({ target: 'search box', value: 'hello' }),
+      { ...ctxWith(page), pageActions, gate: { confirmEnabled: true, confirm } },
+    );
+
+    expect(confirm).toHaveBeenCalledWith({
+      tool: 'type',
+      target: '"hello" into element "search box"',
+      category: 'page-actions',
+    });
+    expect(pageActions.run).toHaveBeenCalledWith({
+      action: 'type',
+      target: 'search box',
+      value: 'hello',
+    });
+    expect(result.content).toBe('typed into "search box"');
+    expect(result.log).toBe(
+      '[Action] type → "hello" into element "search box" — done: typed into "search box"',
+    );
+  });
+
+  it('SCROLL: passes direction and amount, and names the amount in the target', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const pageActions = makePageActions();
+    const result = await dispatchTool(
+      'scroll',
+      JSON.stringify({ direction: 'down', amount: 800 }),
+      { ...ctxWith(page), pageActions, gate: { confirmEnabled: true, confirm } },
+    );
+
+    expect(confirm).toHaveBeenCalledWith({
+      tool: 'scroll',
+      target: 'down by 800px',
+      category: 'page-actions',
+    });
+    expect(pageActions.run).toHaveBeenCalledWith({
+      action: 'scroll',
+      direction: 'down',
+      amount: 800,
+      target: undefined,
+    });
+    expect(result.log).toBe(
+      '[Action] scroll → down by 800px — done: scrolled the page',
+    );
+  });
+
+  it('SCROLL with a target scrolls the named element into view', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const pageActions = makePageActions();
+    await dispatchTool(
+      'scroll',
+      JSON.stringify({ direction: 'down', target: 'footer' }),
+      { ...ctxWith(page), pageActions, gate: { confirmEnabled: true, confirm } },
+    );
+
+    expect(confirm).toHaveBeenCalledWith({
+      tool: 'scroll',
+      target: 'element "footer"',
+      category: 'page-actions',
+    });
+    expect(pageActions.run).toHaveBeenCalledWith({
+      action: 'scroll',
+      direction: 'down',
+      amount: undefined,
+      target: 'footer',
+    });
+  });
+
+  it('SCROLL target shows the clamped amount the actor will execute', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const pageActions = makePageActions();
+    await dispatchTool(
+      'scroll',
+      JSON.stringify({ direction: 'down', amount: 50 }),
+      { ...ctxWith(page), pageActions, gate: { confirmEnabled: true, confirm } },
+    );
+
+    expect(confirm).toHaveBeenCalledWith({
+      tool: 'scroll',
+      target: 'down by 100px',
+      category: 'page-actions',
+    });
+    expect(pageActions.run).toHaveBeenCalledWith({
+      action: 'scroll',
+      direction: 'down',
+      amount: 50,
+      target: undefined,
+    });
+  });
+
+  it('TARGET_NOT_FOUND: reports the not-found result to the model and logs the failure (negative test)', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const pageActions = makePageActions({
+      run: vi.fn(async () => ({ ok: false, message: 'no visible element matches "Ghost link"' })),
+    });
+    const result = await dispatchTool(
+      'click',
+      JSON.stringify({ target: 'Ghost link' }),
+      { ...ctxWith(page), pageActions, gate: { confirmEnabled: true, confirm } },
+    );
+
+    expect(pageActions.run).toHaveBeenCalledTimes(1);
+    expect(result.content).toBe(
+      'Error: tool execution failed (no visible element matches "Ghost link").',
+    );
+    expect(result.log).toBe(
+      '[Action] click → element "Ghost link" — failed: no visible element matches "Ghost link"',
+    );
+  });
+
+  it('BLOCKED_PAGE: reports the refusal reason to the model and logs it (INV-4)', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const message = 'the active page is browser-internal or unavailable — page actions are refused';
+    const pageActions = makePageActions({ run: vi.fn(async () => ({ ok: false, message })) });
+    const result = await dispatchTool(
+      'click',
+      JSON.stringify({ target: 'anything' }),
+      { ...ctxWith(page), pageActions, gate: { confirmEnabled: true, confirm } },
+    );
+
+    expect(result.content).toBe(`Error: tool execution failed (${message}).`);
+    expect(result.log).toBe(`[Action] click → element "anything" — failed: ${message}`);
+  });
+
+  it('fails before the gate when page actions are unavailable in this context', async () => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const result = await dispatchTool(
+      'click',
+      JSON.stringify({ target: 'Sign in' }),
+      { ...ctxWith(page), pageActions: undefined, gate: { confirmEnabled: true, confirm } },
+    );
+
+    expect(result.content).toBe(
+      'Error: click cannot run — page actions are not available in this context.',
+    );
+    expect(result.log).toBeNull();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['click', '{}', /target must be a non-empty string/],
+    ['type', JSON.stringify({ target: 'box' }), /value must be a non-empty string/],
+    ['scroll', JSON.stringify({ direction: 'sideways' }), /direction must be one of/],
+    ['scroll', JSON.stringify({ direction: 'down', amount: 'many' }), /amount must be a finite number/],
+    ['scroll', JSON.stringify({ direction: 'down', target: '' }), /target must be a non-empty string/],
+  ])('rejects malformed %s arguments before prompting', async (tool, args, reason) => {
+    const confirm = vi.fn(async () => ({ approved: true, remember: false }));
+    const pageActions = makePageActions();
+    const result = await dispatchTool(tool, args, {
+      ...ctxWith(page),
+      pageActions,
+      gate: { confirmEnabled: true, confirm },
+    });
+
+    expect(result.content).toMatch(/^Error:/);
+    expect(result.content).toMatch(reason);
+    expect(result.log).toBeNull();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(pageActions.run).not.toHaveBeenCalled();
   });
 });

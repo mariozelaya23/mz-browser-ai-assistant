@@ -10,8 +10,15 @@ import { streamChatCompletion } from '@/lib/client';
 import { partialResultsNote, runAgentTurn } from './agent-loop';
 import { CONVERSATION_SUMMARY_CLOSE } from './summary';
 import { PAGE_DATA_CLOSE, unavailablePageNote, wrapPageData } from './context';
-import type { TabOperations } from './tools';
-import type { AppSettings, ChatMessage, PageExtraction, ToolCall } from '@/types';
+import type { PageActionOperations, TabOperations } from './tools';
+import type {
+  AppSettings,
+  ChatMessage,
+  PageActionRequest,
+  PageActionResult,
+  PageExtraction,
+  ToolCall,
+} from '@/types';
 
 vi.mock('@/lib/client', () => {
   class ProviderCallError extends Error {
@@ -56,6 +63,21 @@ function makeTabs(overrides?: Partial<TabOperations>): TabOperations {
     ]),
     activateTab: vi.fn(async (tabId: number) => `Activated tab ${tabId}.`),
     get: vi.fn(async () => ({ title: 'Docs', url: 'https://example.com/docs' })),
+    ...overrides,
+  };
+}
+
+function makePageActions(overrides?: Partial<PageActionOperations>): PageActionOperations {
+  return {
+    run: vi.fn(async (action: PageActionRequest): Promise<PageActionResult> => {
+      if (action.action === 'click') {
+        return { ok: true, message: `clicked "${action.target}"` };
+      }
+      if (action.action === 'type') {
+        return { ok: true, message: `typed into "${action.target}"` };
+      }
+      return { ok: true, message: 'scrolled the page' };
+    }),
     ...overrides,
   };
 }
@@ -134,6 +156,9 @@ describe('runAgentTurn — turn context (AD-3/AD-5, FRESH_PER_TURN)', () => {
       'web_search',
       'list_tabs',
       'switch_tab',
+      'click',
+      'type',
+      'scroll',
     ]);
   });
 });
@@ -518,5 +543,70 @@ describe('runAgentTurn — rolling summary before context build (E02-REQ-05)', (
     expect(pageBlock).not.toContain('p'.repeat(41));
     expect(pageBlock).toContain('[Truncated: page text exceeds the 10-token budget');
     expect(pageBlock.trim().endsWith(PAGE_DATA_CLOSE)).toBe(true);
+  });
+});
+
+describe('runAgentTurn — page action tools (story 3.2)', () => {
+  it('GATE_PROMPT + ACTION_LOG: confirms a click, runs the actor, streams the log, and feeds the result back', async () => {
+    const pageActions = makePageActions();
+    const confirmAction = vi.fn(async () => ({ approved: true, remember: false }));
+    const deltas: string[] = [];
+    streamMock
+      .mockResolvedValueOnce({
+        toolCalls: [toolCall('call-1', 'click', JSON.stringify({ target: 'Sign in' }))],
+      })
+      .mockImplementationOnce(async (options: Parameters<typeof streamChatCompletion>[0]) => {
+        options.onDelta('final');
+        return { toolCalls: [] };
+      });
+
+    const text = await runAgentTurn(
+      makeOptions({ pageActions, confirmAction, onDelta: (d) => deltas.push(d) }),
+    );
+
+    expect(confirmAction).toHaveBeenCalledWith({
+      tool: 'click',
+      target: 'element "Sign in"',
+      category: 'page-actions',
+    });
+    expect(pageActions.run).toHaveBeenCalledWith({ action: 'click', target: 'Sign in' });
+    const log = '[Action] click → element "Sign in" — done: clicked "Sign in"';
+    expect(text).toContain(log);
+    expect(text).toContain('final');
+    expect(deltas.join('')).toContain(log);
+    expect(messagesOf(1)[4]).toEqual({
+      role: 'tool',
+      toolCallId: 'call-1',
+      content: 'clicked "Sign in"',
+    });
+  });
+
+  it('AUTO_APPROVED: page-actions approval skips the prompt inside a turn (E03-REQ-12/15)', async () => {
+    const pageActions = makePageActions();
+    const confirmAction = vi.fn(async () => ({ approved: false, remember: false }));
+    const approved: AppSettings = {
+      ...settings,
+      gate: {
+        confirmEnabled: true,
+        autoApprove: { navigation: false, search: false, 'page-actions': true },
+      },
+    };
+    streamMock
+      .mockResolvedValueOnce({
+        toolCalls: [toolCall('call-1', 'scroll', JSON.stringify({ direction: 'down' }))],
+      })
+      .mockImplementationOnce(async (options: Parameters<typeof streamChatCompletion>[0]) => {
+        options.onDelta('final');
+        return { toolCalls: [] };
+      });
+
+    const text = await runAgentTurn(
+      makeOptions({ settings: approved, pageActions, confirmAction }),
+    );
+
+    expect(confirmAction).not.toHaveBeenCalled();
+    expect(pageActions.run).toHaveBeenCalledTimes(1);
+    expect(text).toContain('— auto-approved:');
+    expect(text).toContain('final');
   });
 });

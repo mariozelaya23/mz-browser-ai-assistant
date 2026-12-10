@@ -51,7 +51,9 @@
    The `chrome.storage.local` fallback is not needed.
 6. **Firefox side panel:** `sidebarAction.setPanel` shim pointing at the same side-panel HTML;
    fallback chat-in-extension-tab. Verify with a real Firefox build.
-7. **Synthetic-event resistance** on common sites; per-site workarounds are post-MVP.
+7. **Synthetic-event resistance** on common sites; per-site workarounds are post-MVP. Story 3.2's
+   text-first resolution (2026-12-10) improves targeting (visible text/labels/placeholders, deepest
+   exact match, hidden-subtree skipping); site-side resistance is unchanged.
 22. **Story 3.1 + 3.4 manual demo (recommended; ticket hitl is false)** — with a real key loaded
     unpacked and the gate ON: "open a new tab and search for X" prompts and, on confirm, opens
     DuckDuckGo results; declining leaves no tab open and the decline appears in the transcript;
@@ -60,8 +62,14 @@
     without a prompt while web search still prompts; check "Don't ask again for web search" and
     repeat: the search runs unprompted; both auto-approved actions show as such. This also probes
     real-key tool-calling fidelity for a mutating tool (item 4b).
-24. **Story 3.2 manual demo (after it lands)** — page actions inherit the same gate; verify the
-    `page-actions` auto-approve category skips prompts only for click/type/scroll.
+24. **Story 3.2 manual demo (recommended; ticket hitl is false)** — 3.2 landed 2026-12-10: with a
+     real key loaded unpacked and the gate ON, on a test page "click the sign-in link" / "type hello
+     into the search box" / "scroll down" each prompt, execute after Confirm, and appear in the
+     transcript log; a decline logs without acting; a missing target returns a not-found result;
+     `chrome://` pages report unavailable; enabling Page-actions auto-approve runs the three tools
+     unprompted, logged as `auto-approved`, while navigation/search still prompt. This also probes
+     real-key tool-calling fidelity for page actions (item 4b) and real-site synthetic-event
+     behavior (item 7).
 
 ## Risks (accepted / mitigated)
 

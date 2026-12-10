@@ -44,6 +44,7 @@ stable Manifest V3 APIs. Hard constraints accepted for MVP:
 
 Pinned at the story 1.1 scaffold (2026-12-09): WXT 0.21.5, React 19.3.1, TypeScript 5.9.3, Vitest 5.1.2.
 Dexie 4.4.7 pinned at story 1.2 (2026-12-09), with fake-indexeddb 6.2.9 as the Vitest IndexedDB double.
+happy-dom 21.0.4 added at story 3.2 (2026-12-10) as the dev-only DOM double for the page-actor tests.
 Exact pins are recorded in the arch spine §Stack (authoritative). The scaffold landed: `entrypoints/`
 (background, sidepanel, content), `lib/` (client, settings, platform, db), `types.ts`.
 
@@ -120,10 +121,25 @@ that category key via `saveAutoApprove` (AD-6: settings writes stay in the panel
 avoid clobbering a concurrent Settings save), while the agent loop updates the live turn settings so
 later calls in the same turn skip the prompt. The `page-actions` category is inert until story 3.2.
 
+Story 3.2 (2026-12-10) gave the assistant hands on the page: `lib/page-actor.ts` (pure DOM actor —
+text-first target resolution against visible text, aria-labels, placeholders, and associated labels;
+exact > prefix > contains; deepest exact match wins so a role-bearing wrapper never shadows its
+inner control; hidden elements and hidden subtrees skipped; synthetic click events; native-setter
+typing with `input`/`change`; window scroll with clamped amounts or `scrollIntoView` for a named
+element) runs from the content script over a new `page_action` message. `click`/`type`/`scroll`
+entered the registry as `mutates: true` tools in the `page-actions` category (activating story
+3.4's auto-approve category), behind the unchanged validate → gate → execute → log dispatch; a
+per-tool `needs` guard (`tabs` | `pageActions`) replaced the blanket tabs check. Background
+`runPageAction` refuses browser-internal/unavailable pages before any content-script message
+(INV-4) with a 10s timeout; not-found, blocked, and unresponsive outcomes flow through the existing
+failure path (`failed:` action-log lines). The system prompt teaches the model that click/type
+targets are matched against visible page text, labels, and placeholders. happy-dom 21.0.4 (dev-only)
+backs the actor's unit tests.
+
 Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web_search`,
 `click`, `type`, `scroll`; optional `screenshot` (vision models only; decision in FOLLOWUP).
 Registry status: `get_page` (2.1), `navigate`/`open_tab`/`web_search`/`list_tabs`/`switch_tab` (3.1),
-per-category auto-approve (3.4); `click`/`type`/`scroll` (3.2) and `screenshot` (3.3) are not built.
+per-category auto-approve (3.4), `click`/`type`/`scroll` (3.2); `screenshot` (3.3) is not built.
 
 ## Context, memory, token budget
 
@@ -145,6 +161,10 @@ per-category auto-approve (3.4); `click`/`type`/`scroll` (3.2) and `screenshot` 
   decides. Decline is recorded and fed back to the model.
 - Per-category auto-approve (2026-12-10): navigation & tabs, web search, page actions; default off;
   a standing user confirmation that skips prompts only for approved categories (INV-2 still holds).
+- Page actions (click/type/scroll, story 3.2, 2026-12-10): the content-script actor resolves
+  text-described targets (visible text, labels, placeholders) and dispatches synthetic events; gated
+  under the `page-actions` category; blocked pages are refused before any content-script message;
+  synthetic-event resistance remains an accepted limitation (FOLLOWUP #7).
 - Action log in transcript: `[Action] tool → target — done|declined|refused|failed|auto-approved`
   lines stream with the assistant text and persist with successful turns; durability on failed turns
   is deferred.

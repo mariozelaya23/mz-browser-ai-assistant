@@ -6,14 +6,23 @@
 // Story 3.1: `navigate`, `open_tab`, `web_search` mutate browser state and run
 // behind the confirmation gate (AD-4/INV-2); `list_tabs`/`switch_tab` are
 // read-only and auto-execute; `get_page` keeps its story-2.1 behavior.
+// Story 3.2: `click`, `type`, `scroll` act on the active page through the
+// content-script page actor (category `page-actions`, same gate).
 
+import { clampScrollAmount } from '@/lib/page-actor';
 import {
   isBlockedPageUrl,
   sanitizeWrapperContent,
   unavailablePageNote,
   wrapPageData,
 } from '@/lib/context';
-import type { ActionCategory, ChatCompletionTool, PageExtraction } from '@/types';
+import type {
+  ActionCategory,
+  ChatCompletionTool,
+  PageActionRequest,
+  PageActionResult,
+  PageExtraction,
+} from '@/types';
 
 /** User decision on one confirmation prompt (story 3.x, E03-REQ-13). */
 export interface ConfirmDecision {
@@ -29,6 +38,8 @@ export interface ToolContext {
   pageTokens: number;
   /** chrome.tabs-backed operations; provided by the background only (story 3.1). */
   tabs?: TabOperations;
+  /** Content-script page-actor runner; provided by the background only (story 3.2). */
+  pageActions?: PageActionOperations;
   /** URL prefix for web_search; blank = DuckDuckGo (E03-REQ-06). */
   searchEngine: string;
   /** Confirmation gate (AD-4): persisted settings + panel confirm requester. */
@@ -71,6 +82,17 @@ export interface TabOperations {
   get(tabId: number): Promise<{ title: string; url: string } | null>;
 }
 
+/**
+ * Content-script-backed page-actor runner injected by the background (story
+ * 3.2). Resolves `ok: false` with a refusal reason when the active tab is
+ * browser-internal, unavailable, or unparseable (INV-4), and with "the page did
+ * not respond" on no-receiver or timeout; the executor turns `ok: false` into a
+ * dispatch-mapped failure.
+ */
+export interface PageActionOperations {
+  run(action: PageActionRequest): Promise<PageActionResult>;
+}
+
 interface ToolValidation {
   kind: 'refused' | 'error';
   reason: string;
@@ -86,6 +108,11 @@ interface ToolDefinition {
    * can never be auto-approved and always prompts when the gate is on.
    */
   category?: ActionCategory;
+  /**
+   * Dependency the tool requires at dispatch time, checked before the gate
+   * (story 3.2). Tab tools need `tabs`; page-action tools need `pageActions`.
+   */
+  needs?: 'tabs' | 'pageActions';
   parameters: ChatCompletionTool['function']['parameters'];
   /** Sync pre-flight: argument shape + URL policy. Null passes. */
   validate?: (args: Record<string, unknown>, ctx: ToolContext) => ToolValidation | null;
@@ -112,6 +139,7 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
       'Navigate the active tab to an http(s) URL. This changes browser state and needs the user\'s confirmation.',
     mutates: true,
     category: 'navigation',
+    needs: 'tabs',
     parameters: {
       type: 'object',
       properties: {
@@ -132,6 +160,7 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
       'Open a new browser tab for an http(s) URL. This changes browser state and needs the user\'s confirmation.',
     mutates: true,
     category: 'navigation',
+    needs: 'tabs',
     parameters: {
       type: 'object',
       properties: {
@@ -153,6 +182,7 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
       'This changes browser state and needs the user\'s confirmation.',
     mutates: true,
     category: 'search',
+    needs: 'tabs',
     parameters: {
       type: 'object',
       properties: {
@@ -232,6 +262,137 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
       return tabs.activateTab(tabId);
     },
   },
+  click: {
+    name: 'click',
+    description:
+      'Click an element on the current page, identified by its visible text or accessible name (link or button label, aria-label, placeholder, or title). ' +
+      'This changes page state and needs the user\'s confirmation.',
+    mutates: true,
+    category: 'page-actions',
+    needs: 'pageActions',
+    parameters: {
+      type: 'object',
+      properties: {
+        target: {
+          type: 'string',
+          description: 'The element\'s visible text or accessible name, as it appears in the page block.',
+        },
+      },
+      required: ['target'],
+    },
+    validate(args) {
+      const shape = requireStringArg(args, 'target');
+      return shape ? { kind: 'error', reason: shape } : null;
+    },
+    target: (args) => `element "${asTextTarget(args.target)}"`,
+    async execute(args, ctx) {
+      return runPageActionRequest(ctx, { action: 'click', target: String(args.target) });
+    },
+  },
+  type: {
+    name: 'type',
+    description:
+      'Type text into a field on the current page (input, textarea, or editable region), identified by its placeholder, label, or accessible name. ' +
+      'This changes page state and needs the user\'s confirmation.',
+    mutates: true,
+    category: 'page-actions',
+    needs: 'pageActions',
+    parameters: {
+      type: 'object',
+      properties: {
+        target: {
+          type: 'string',
+          description: 'The field\'s placeholder, label, or accessible name, as it appears in the page block.',
+        },
+        value: { type: 'string', description: 'The text to type into the field.' },
+      },
+      required: ['target', 'value'],
+    },
+    validate(args) {
+      const targetShape = requireStringArg(args, 'target');
+      if (targetShape) {
+        return { kind: 'error', reason: targetShape };
+      }
+      const valueShape = requireStringArg(args, 'value');
+      return valueShape ? { kind: 'error', reason: valueShape } : null;
+    },
+    target: (args) =>
+      `"${asTextTarget(args.value)}" into element "${asTextTarget(args.target)}"`,
+    async execute(args, ctx) {
+      return runPageActionRequest(ctx, {
+        action: 'type',
+        target: String(args.target),
+        value: String(args.value),
+      });
+    },
+  },
+  scroll: {
+    name: 'scroll',
+    description:
+      'Scroll the current page up, down, to the top, or to the bottom (optionally by a pixel amount), or scroll a named element into view. ' +
+      'This changes page state and needs the user\'s confirmation.',
+    mutates: true,
+    category: 'page-actions',
+    needs: 'pageActions',
+    parameters: {
+      type: 'object',
+      properties: {
+        direction: {
+          type: 'string',
+          description: 'One of "up", "down", "top", "bottom".',
+        },
+        amount: {
+          type: 'number',
+          description: 'Pixels to scroll for up/down (default 600, clamped 100-5000).',
+        },
+        target: {
+          type: 'string',
+          description: 'Optional text identifying an element to scroll into view instead of the page.',
+        },
+      },
+      required: ['direction'],
+    },
+    validate(args) {
+      const direction = args.direction;
+      if (direction !== 'up' && direction !== 'down' && direction !== 'top' && direction !== 'bottom') {
+        return { kind: 'error', reason: 'direction must be one of "up", "down", "top", "bottom".' };
+      }
+      if (args.amount !== undefined && (typeof args.amount !== 'number' || !Number.isFinite(args.amount))) {
+        return { kind: 'error', reason: 'amount must be a finite number of pixels.' };
+      }
+      if (args.target !== undefined) {
+        const shape = requireStringArg(args, 'target');
+        if (shape) {
+          return { kind: 'error', reason: shape };
+        }
+      }
+      return null;
+    },
+    target: (args) => {
+      if (typeof args.target === 'string' && args.target.trim().length > 0) {
+        return `element "${args.target}"`;
+      }
+      // Show the clamped amount the actor will execute, so the confirmation
+      // prompt and the action log match the scroll that actually happens.
+      const amount =
+        typeof args.amount === 'number' && Number.isFinite(args.amount)
+          ? ` by ${clampScrollAmount(args.amount)}px`
+          : '';
+      return `${String(args.direction)}${amount}`;
+    },
+    async execute(args, ctx) {
+      const request: PageActionRequest = {
+        action: 'scroll',
+        direction: args.direction as 'up' | 'down' | 'top' | 'bottom',
+        amount: typeof args.amount === 'number' ? args.amount : undefined,
+        target:
+          typeof args.target === 'string' && args.target.trim().length > 0
+            ? args.target
+            : undefined,
+      };
+      return runPageActionRequest(ctx, request);
+    },
+  },
 };
 
 /** Model-facing tool schemas — registry output only (AD-7). */
@@ -284,6 +445,27 @@ function requireTabs(ctx: ToolContext): TabOperations {
   return ctx.tabs;
 }
 
+function requirePageActions(ctx: ToolContext): PageActionOperations {
+  if (!ctx.pageActions) {
+    throw new Error('page actions are not available in this context');
+  }
+  return ctx.pageActions;
+}
+
+/**
+ * Shared executor body for the page-action tools: runs one request through the
+ * injected actor and throws on `ok: false` so dispatch maps not-found, blocked
+ * pages, and unresponsive pages through its existing failure path (a
+ * `failed:` action-log line and an error string for the model).
+ */
+async function runPageActionRequest(ctx: ToolContext, action: PageActionRequest): Promise<string> {
+  const result = await requirePageActions(ctx).run(action);
+  if (!result.ok) {
+    throw new Error(result.message);
+  }
+  return result.message;
+}
+
 function requireStringArg(args: Record<string, unknown>, key: string): string | null {
   const value = args[key];
   if (typeof value !== 'string' || value.trim().length === 0) {
@@ -294,6 +476,10 @@ function requireStringArg(args: Record<string, unknown>, key: string): string | 
 
 function asUrlTarget(value: unknown): string {
   return typeof value === 'string' && value.trim().length > 0 ? value : '(missing url)';
+}
+
+function asTextTarget(value: unknown): string {
+  return typeof value === 'string' && value.trim().length > 0 ? value : '(missing text)';
 }
 
 /** URL-policy failure reason for one argument, or null when it passes (INV-4). */
@@ -375,9 +561,14 @@ export async function dispatchTool(
 
   let autoApproved = false;
   if (tool.mutates) {
-    if (!ctx.tabs) {
+    // Pre-gate availability check for the tool's dependency (story 3.2): a
+    // mutating tool never prompts for something that cannot run.
+    const needs = tool.needs ?? 'tabs';
+    const available = needs === 'pageActions' ? ctx.pageActions : ctx.tabs;
+    if (!available) {
+      const what = needs === 'pageActions' ? 'page actions' : 'browser tab operations';
       return {
-        content: `Error: ${name} cannot run — browser tab operations are not available in this context.`,
+        content: `Error: ${name} cannot run — ${what} are not available in this context.`,
         log: null,
       };
     }

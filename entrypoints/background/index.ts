@@ -18,6 +18,8 @@ import type {
   BackgroundToPanel,
   ChatMessage,
   ContentToBackground,
+  PageActionRequest,
+  PageActionResult,
   PageExtraction,
   PanelToBackground,
   ProviderError,
@@ -25,6 +27,9 @@ import type {
 
 /** Upper bound on waiting for one content-script extraction. */
 const PAGE_EXTRACT_TIMEOUT_MS = 10000;
+
+/** Upper bound on waiting for one content-script page action (story 3.2). */
+const PAGE_ACTION_TIMEOUT_MS = 10000;
 
 /** Upper bound on waiting for the user to answer a confirmation prompt (5 minutes). */
 const CONFIRM_TIMEOUT_MS = 300000;
@@ -223,6 +228,7 @@ async function handleChatSend(
       history,
       extractPage: extractActivePage,
       tabs: createTabOperations(),
+      pageActions: { run: runPageAction },
       confirmAction,
       signal,
       onDelta: (delta) => {
@@ -331,6 +337,84 @@ function isPageExtraction(value: unknown): value is PageExtraction {
     typeof candidate.url === 'string' &&
     typeof candidate.text === 'string'
   );
+}
+
+/**
+ * Performs one page action on the active tab (story 3.2, INV-4): resolves
+ * `ok: false` with a refusal reason when the tab is browser-internal, missing,
+ * or unparseable — before any content-script message — and with "the page did
+ * not respond" on no-receiver or timeout. The turn always continues; the tool
+ * layer maps `ok: false` onto its failure path.
+ */
+async function runPageAction(action: PageActionRequest): Promise<PageActionResult> {
+  try {
+    const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const tab = tabs[0];
+    if (!tab?.id || !tab.url || isBlockedPageUrl(tab.url)) {
+      return {
+        ok: false,
+        message: 'the active page is browser-internal or unavailable — page actions are refused',
+      };
+    }
+    const result = await requestPageAction(tab.id, action);
+    return result ?? { ok: false, message: 'the page did not respond to the action request' };
+  } catch {
+    return { ok: false, message: 'the page action could not be delivered to the page' };
+  }
+}
+
+/** Sends one page_action request to the tab, resolving null on timeout or error. */
+function requestPageAction(
+  tabId: number,
+  action: PageActionRequest,
+): Promise<PageActionResult | null> {
+  return new Promise((resolve) => {
+    const requestId = crypto.randomUUID();
+    const request: BackgroundToContent = { type: 'page_action', requestId, action };
+    const finish = (value: PageActionResult | null) => {
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null), PAGE_ACTION_TIMEOUT_MS);
+    try {
+      chrome.tabs.sendMessage(
+        tabId,
+        request,
+        (response: ContentToBackground | undefined) => {
+          if (chrome.runtime.lastError) {
+            finish(null);
+            return;
+          }
+          if (
+            response?.type === 'page_action_error' &&
+            response.requestId === requestId
+          ) {
+            finish({ ok: false, message: response.message || 'the page action failed' });
+            return;
+          }
+          if (
+            response?.type === 'page_action_result' &&
+            response.requestId === requestId &&
+            isPageActionResult(response.result)
+          ) {
+            finish(response.result);
+          } else {
+            finish(null);
+          }
+        },
+      );
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+function isPageActionResult(value: unknown): value is PageActionResult {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  const candidate = value as Partial<PageActionResult>;
+  return typeof candidate.ok === 'boolean' && typeof candidate.message === 'string';
 }
 
 async function handleListModels(

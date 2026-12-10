@@ -11,7 +11,7 @@
 import { streamChatCompletion } from '@/lib/client';
 import { buildTurnContext, unavailablePageNote, wrapPageData } from '@/lib/context';
 import { applyRollingSummary } from '@/lib/summary';
-import { dispatchTool, toolSchemas, type ConfirmDecision, type TabOperations } from '@/lib/tools';
+import { dispatchTool, toolSchemas, type ConfirmDecision, type PageActionOperations, type TabOperations } from '@/lib/tools';
 import type { ActionCategory, AppSettings, ChatMessage, PageExtraction } from '@/types';
 
 export interface AgentTurnOptions {
@@ -26,6 +26,8 @@ export interface AgentTurnOptions {
   signal?: AbortSignal;
   /** chrome.tabs-backed operations for the tab tools (story 3.1). */
   tabs?: TabOperations;
+  /** Content-script page-actor runner for the click/type/scroll tools (story 3.2). */
+  pageActions?: PageActionOperations;
   /**
    * Panel confirmation requester for non-auto-approved mutating tools (AD-4).
    * A missing requester fails closed (declined); the background resolves
@@ -102,6 +104,7 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
         extractPage: options.extractPage,
         pageTokens: budget.pageTokens,
         tabs: options.tabs,
+        pageActions: options.pageActions,
         searchEngine: options.settings.search.engine,
         gate: {
           confirmEnabled: options.settings.gate.confirmEnabled,

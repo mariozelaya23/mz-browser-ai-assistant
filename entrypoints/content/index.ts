@@ -1,8 +1,8 @@
-// Page reader (AD-2): the content script only reads the DOM and answers
-// page_extract requests from the background. It never contacts providers and
-// never talks to the side panel directly; story 2.1 owns all behavior here and
-// epic 3 extends it with gated actions.
+// Content script (AD-2): reads the DOM for page_extract requests and performs
+// gated page actions (story 3.2) via the pure actor in `lib/page-actor.ts`. It
+// never contacts providers and never talks to the side panel directly.
 
+import { performPageAction } from '@/lib/page-actor';
 import type { BackgroundToContent, ContentToBackground, PageExtraction } from '@/types';
 
 /**
@@ -18,25 +18,45 @@ export default defineContentScript({
   main() {
     chrome.runtime.onMessage.addListener(
       (message: BackgroundToContent, _sender, sendResponse) => {
-        if (message?.type !== 'page_extract') {
-          return false;
+        if (message?.type === 'page_extract') {
+          try {
+            const extraction: PageExtraction = {
+              title: document.title,
+              url: location.href,
+              text: (document.body?.innerText ?? '').slice(0, MAX_PAGE_TEXT_CHARS),
+            };
+            const response: ContentToBackground = {
+              type: 'page_extract_result',
+              requestId: message.requestId,
+              extraction,
+            };
+            sendResponse(response);
+          } catch {
+            sendResponse({ type: 'page_extract_error', requestId: message.requestId });
+          }
+          return false; // Synchronous response; no async channel needed.
         }
-        try {
-          const extraction: PageExtraction = {
-            title: document.title,
-            url: location.href,
-            text: (document.body?.innerText ?? '').slice(0, MAX_PAGE_TEXT_CHARS),
-          };
-          const response: ContentToBackground = {
-            type: 'page_extract_result',
-            requestId: message.requestId,
-            extraction,
-          };
-          sendResponse(response);
-        } catch {
-          sendResponse({ type: 'page_extract_error', requestId: message.requestId });
+        if (message?.type === 'page_action') {
+          void performPageAction(document, message.action)
+            .then((result) => {
+              const response: ContentToBackground = {
+                type: 'page_action_result',
+                requestId: message.requestId,
+                result,
+              };
+              sendResponse(response);
+            })
+            .catch((error: unknown) => {
+              const response: ContentToBackground = {
+                type: 'page_action_error',
+                requestId: message.requestId,
+                message: error instanceof Error ? error.message : 'the page action failed',
+              };
+              sendResponse(response);
+            });
+          return true; // Keep the message channel open for the async response.
         }
-        return false; // Synchronous response; no async channel needed.
+        return false;
       },
     );
   },

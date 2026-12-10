@@ -30,7 +30,7 @@ Mario Zelaya / mariozelaya23@gmail.com). Public repo (2026-12-10):
 
 Node v22.13.0 · npm 11.21.3 · git 2.47.1 · uv 0.7.19 · Windows (PowerShell 5.1) · Kilo CLI.
 
-## State after Phase 3 + stories 1.1–3.4 (2026-12-10)
+## State after Phase 3 + stories 1.1–3.2, 3.4 (2026-12-10)
 
 Phase 1 (commit `b7f7e9d`): git init; BMad V7 installed; `bmad setup`; `_local/` docs.
 Phase 2 (commit `70ab51d`): all planning artifacts produced, validated, and **approved by the user**.
@@ -183,28 +183,49 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   side-panel title, header); README + MIT LICENSE added; `.gitignore` covers `.env*`; tracked
   files and git history were audited for secret literals and private keys (clean). Published as a
   public GitHub repo with `origin` set; see Project above. Remaining 3.2/3.3 are still unbuilt.
+- **Story 3.2 "Click, type, and scroll on the page" built (2026-12-10):** the page-interaction
+  actor and three acting tools. New `lib/page-actor.ts` — pure DOM functions run from
+  `entrypoints/content` over a new `page_action` message: text-first target resolution (visible
+  text, aria-label, placeholder, associated label; exact > prefix > contains; deepest exact match
+  wins so role wrappers never shadow inner controls; hidden elements and hidden subtrees skipped),
+  synthetic click events, typing via the native value setter + `input`/`change` (React-compatible,
+  label-following), window scroll (default 600px, clamped 100–5000) or `scrollIntoView` for a named
+  element. `click`/`type`/`scroll` joined the registry as `mutates: true` tools in the `page-actions`
+  category — activating story 3.4's auto-approve category — behind the unchanged validate → gate →
+  execute → log dispatch (a per-tool `needs` guard replaced the blanket tabs check). Background
+  `runPageAction` refuses browser-internal/unavailable pages before any content-script message
+  (INV-4) with a 10s timeout; not-found/blocked/unresponsive outcomes flow through the existing
+  failure path (`failed:` log lines). The system prompt teaches text targets. happy-dom 21.0.4 added
+  as the dev-only DOM test double (pinned in arch spine §Stack). Verified green: typecheck, 189
+  Vitest tests (10 files), lint, build, INV-1 grep. Quick-lens review: 7 findings → 4 patches
+  applied (hidden-ancestor visibility, role-wrapper shadowing, clamp-mismatched scroll target,
+  over-promising schema wording), 2 false, 0 deferred. Plan status `built`
+  (`tickets/epic-browser-actions/tickets/story-click-type-and-scroll-on-the-page-plan.md`). Ticket
+  hitl is false — unit tests carry acceptance; the manual demos (FOLLOWUP #22/#24) are recommended.
+  Story 3.3 is NOT built.
 
-## Next conversation: story 3.2 (page-interaction actor)
+## Next conversation: story 3.3 (vision-gated screenshot) — or the manual demos
 
-Stories 3.1 and 3.4 are built, verified green, quick-lens reviewed, and committed; the public repo is
-live. Build story 3.2 "Click, type, and scroll on the page"
-(`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-click-type-and-scroll-on-the-page.md`)
-with `bmad-build`: the content-script actor (AD-2 keeps the DOM work there), the `click`, `type`, and
-`scroll` tools with `mutates: true`, and reuse of the story-3.1 gate/log/blocklist machinery. The
-story-3.4 `page-actions` auto-approve category becomes active with these tools. Do NOT build 3.3
-yet. Tree note: `tickets.py next` still lists 3.x as blocked by the epic-page-reading gate — a tree
-formality; the real dependencies (2.1 loop + 3.1 gate) are complete, and `bmad-build` accepts
-explicitly named tickets. The optional story 3.1/3.4 manual demos can be folded into the start of the
-next session or skipped at the user's discretion. Follow phase rules each phase: implement → test →
-commit only if clean → update all four `_local/` docs → handoff instructions. A fresh invocation:
+Stories 3.1, 3.2, and 3.4 are built, verified green, quick-lens reviewed, and committed; the public
+repo is live. The only remaining epic-3 story is 3.3 "Vision-gated screenshots"
+(`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-vision-gated-screenshots.md`)
+— the user deferred it on 2026-12-10 until 3.2 landed, which it has. After 3.3, epic 3 is complete
+and Phase 5 (verify & document) is next. The optional story 3.1/3.2/3.4 manual demos (FOLLOWUP
+#22/#24: gate-confirmed search, decline, `chrome://` refusal, tab overview, auto-approve, gated
+click/type/scroll) can be folded into the start of the next session or skipped at the user's
+discretion. Tree note: `tickets.py next` still lists 3.x as blocked by the epic-page-reading gate —
+a tree formality; the real dependencies are complete, and `bmad-build` accepts explicitly named
+tickets. Follow phase rules each phase: implement → test → commit only if clean → update all four
+`_local/` docs → handoff instructions. A fresh invocation (when the user is ready for 3.3):
 
-> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 3.1 (gate + navigation/tabs/search) and
-> 3.4 (per-category auto-approve) are built, verified, reviewed, and committed; the extension is
-> public as MZ browser AI Assistant. Build story 3.2 "Click, type, and scroll on the page"
-> (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-click-type-and-scroll-on-the-page.md`)
-> using `bmad-build`. Do NOT build 3.3 yet. Load-unpacked and real-key steps are human (hitl).
-> Follow phase rules: implement → test → commit only if clean → update all four `_local/` docs →
-> handoff instructions.
+> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 3.1 (gate + navigation/tabs/search),
+> 3.2 (click/type/scroll page actions), and 3.4 (per-category auto-approve) are built, verified,
+> reviewed, and committed; the extension is public as MZ browser AI Assistant. Build story 3.3
+> "Vision-gated screenshots"
+> (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-vision-gated-screenshots.md`)
+> using `bmad-build`. Load-unpacked and real-key steps are human (hitl); the optional manual demos
+> can be folded in or skipped. Follow phase rules: implement → test → commit only if clean → update
+> all four `_local/` docs → handoff instructions.
 
 ## Pointers
 

@@ -21,7 +21,7 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
 | 1 | Bootstrap | git init; BMad V7 skills (core-tools + method) installed; `bmad setup`; `_local/` docs; first commit | Repo initialized, BMad setup `current: true`, docs committed | **done** (2026-12-09) |
 | 2 | BMad planning | `bmad-project-context` (AGENTS.md, deferred from Phase 1); initiative spec, architecture doc, epic/story tickets in `_bmad-output/` | User reviews and approves planning artifacts | **done** (2026-12-09 — artifacts committed; exit = user approval, next conversation) |
 | 3 | Scaffold | WXT + React + TypeScript extension project; deps (dexie); side panel + background + content script entrypoints skeleton — folds into story 1.1 (`epic-chat-core`) | `npm run dev` builds; extension loads unpacked in Chrome | **done** (2026-12-09 — story 1.1 built, verified, and hitl-confirmed: a real OpenCode Go key streamed a reply in Chrome; Dexie deferred to story 1.2) |
-| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; next story 3.2, epic 3) |
+| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; story 3.2 built 2026-12-10 — click/type/scroll page actions, page-actions auto-approve active; next story 3.3 (screenshot), epic 3) |
 | 5 | Verify & document | typecheck, tests, lint; manual test checklist; usage docs; Firefox load check | Clean build + checklist passed; docs updated | pending |
 
 ## Notes
@@ -116,3 +116,23 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   (no key literals in tracked files/history; keys remain runtime-only in `chrome.storage.local`).
   Published public at `https://github.com/mariozelaya23/mz-browser-ai-assistant` with `origin` set.
   Next: story 3.2 (the new page-actions auto-approve category activates with it).
+- Phase 4 / story 3.2 (2026-12-10): built via `bmad-build` — the page-interaction actor and the
+  last epic-3 acting tools except the screenshot. New `lib/page-actor.ts` (pure DOM functions run
+  from `entrypoints/content` over a new `page_action` message): text-first target resolution
+  (visible text, aria-label, placeholder, associated label; exact > prefix > contains; deepest
+  exact match wins so role wrappers never shadow inner controls; hidden elements and hidden
+  subtrees skipped), synthetic click events, typing via the native value setter + `input`/`change`
+  (React-compatible, label-following), window scroll (default 600px, clamped 100–5000) or
+  `scrollIntoView` for a named element. `click`/`type`/`scroll` join the registry as `mutates: true`
+  tools in the `page-actions` category — activating story 3.4's auto-approve category — behind the
+  unchanged validate → gate → execute → log dispatch (a per-tool `needs` guard replaced the blanket
+  tabs check). Background `runPageAction` refuses browser-internal/unavailable pages before any
+  content-script message (INV-4) with a 10s timeout; not-found/blocked/unresponsive outcomes flow
+  through the existing failure path (`failed:` log lines). System prompt teaches text targets.
+  happy-dom 21.0.4 added as the dev-only DOM test double (pinned in arch spine §Stack). Verified
+  green: typecheck, 189 Vitest tests (10 files), lint, build, INV-1 grep. Quick-lens review:
+  7 findings → 4 patches applied (hidden-ancestor visibility, role-wrapper shadowing,
+  clamp-mismatched scroll target, over-promising schema wording), 2 false, 0 deferred. Plan status
+  `built` (`tickets/epic-browser-actions/tickets/story-click-type-and-scroll-on-the-page-plan.md`).
+  Ticket hitl is false — unit tests carry acceptance; the manual demo (FOLLOWUP #24) is recommended.
+  Next: story 3.3 (screenshot) — user deferred it on 2026-12-10 until after 3.2.
