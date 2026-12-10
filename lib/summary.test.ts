@@ -33,6 +33,7 @@ const settings: AppSettings = {
   provider: { preset: 'openrouter' as ProviderPreset, apiKey: 'k', model: 'm', baseUrl: '' },
   gate: { confirmEnabled: true },
   budget: { pageTokens: 8000, summaryThreshold: 6000, maxToolCalls: 10 },
+  search: { engine: '' },
 };
 
 const sessionId = 'sess-1';

@@ -11,6 +11,7 @@ import { isBlockedPageUrl } from '@/lib/context';
 import { listConversations, loadMessages, persistTurn } from '@/lib/db';
 import { loadSettings } from '@/lib/settings';
 import { setPanelBehaviorOnActionClick } from '@/lib/platform';
+import type { TabOperations } from '@/lib/tools';
 import type {
   BackgroundToContent,
   BackgroundToPanel,
@@ -24,6 +25,108 @@ import type {
 /** Upper bound on waiting for one content-script extraction. */
 const PAGE_EXTRACT_TIMEOUT_MS = 10000;
 
+/** Upper bound on waiting for the user to answer a confirmation prompt (5 minutes). */
+const CONFIRM_TIMEOUT_MS = 300000;
+
+type ConfirmSettler = (approved: boolean) => void;
+
+function settleAll(pending: Map<string, ConfirmSettler>, approved: boolean): void {
+  for (const settle of pending.values()) {
+    settle(approved);
+  }
+  pending.clear();
+}
+
+/**
+ * Asks the panel to confirm one mutating tool (AD-4). The background enforces
+ * the gate; the panel only renders the prompt and replies. A timeout, port
+ * disconnect, or turn abort resolves false (fail closed).
+ */
+function requestConfirmation(
+  port: chrome.runtime.Port,
+  sessionId: string,
+  pending: Map<string, ConfirmSettler>,
+  info: { tool: string; target: string },
+  signal: AbortSignal,
+): Promise<boolean> {
+  const confirmId = crypto.randomUUID();
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined = undefined;
+    const settle = (approved: boolean): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+      pending.delete(confirmId);
+      resolve(approved);
+    };
+    timer = setTimeout(() => settle(false), CONFIRM_TIMEOUT_MS);
+    pending.set(confirmId, settle);
+    if (signal.aborted) {
+      settle(false);
+      return;
+    }
+    signal.addEventListener('abort', () => settle(false), { once: true });
+    try {
+      port.postMessage({
+        type: 'action_confirm',
+        sessionId,
+        confirmId,
+        tool: info.tool,
+        target: info.target,
+      });
+    } catch {
+      settle(false);
+    }
+  });
+}
+
+/** chrome.tabs-backed tool operations injected by the background (story 3.1). */
+function createTabOperations(): TabOperations {
+  return {
+    async navigate(url) {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (typeof tab?.id !== 'number') {
+        throw new Error('no active tab to navigate');
+      }
+      await chrome.tabs.update(tab.id, { url });
+      return `Navigated the active tab to ${url}.`;
+    },
+    async openTab(url) {
+      await chrome.tabs.create({ url, active: true });
+      return `Opened ${url} in a new tab.`;
+    },
+    async listTabs() {
+      const tabs = await chrome.tabs.query({ currentWindow: true });
+      return tabs
+        .filter(
+          (tab): tab is chrome.tabs.Tab & { id: number; url: string } =>
+            typeof tab.id === 'number' && typeof tab.url === 'string',
+        )
+        .map((tab) => ({ id: tab.id, title: tab.title ?? '', url: tab.url }));
+    },
+    async activateTab(tabId) {
+      const tab = await chrome.tabs.update(tabId, { active: true });
+      if (typeof tab?.windowId === 'number') {
+        await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
+      }
+      return `Activated tab ${tabId}.`;
+    },
+    async get(tabId) {
+      try {
+        const tab = await chrome.tabs.get(tabId);
+        return { title: tab.title ?? '', url: tab.url ?? '' };
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
 export default defineBackground(() => {
   void setPanelBehaviorOnActionClick();
 
@@ -32,16 +135,39 @@ export default defineBackground(() => {
       return;
     }
     let controller: AbortController | null = null;
+    // Confirmations pending on this panel port, keyed by confirmId (AD-4).
+    const pendingConfirms = new Map<string, ConfirmSettler>();
     port.onDisconnect.addListener(() => {
-      // Panel gone: stop the in-flight provider call so it cannot keep spending.
+      // Panel gone: stop the in-flight provider call so it cannot keep spending,
+      // and fail closed any prompt the user never answered.
+      settleAll(pendingConfirms, false);
       controller?.abort();
       controller = null;
     });
     port.onMessage.addListener((message: PanelToBackground) => {
+      if (message.type === 'action_confirm_result') {
+        const settle = pendingConfirms.get(message.confirmId);
+        if (settle) {
+          pendingConfirms.delete(message.confirmId);
+          settle(message.approved);
+        }
+        return;
+      }
       if (message.type === 'chat_send') {
         console.log('[background] chat_send received');
-        controller = new AbortController();
-        void handleChatSend(port, message, controller.signal);
+        // A new turn cancels any prompt left over from a previous turn.
+        settleAll(pendingConfirms, false);
+        const turnController = new AbortController();
+        controller = turnController;
+        void handleChatSend(port, message, turnController.signal, (info) =>
+          requestConfirmation(
+            port,
+            message.sessionId,
+            pendingConfirms,
+            info,
+            turnController.signal,
+          ),
+        );
       } else if (message.type === 'list_models') {
         console.log('[background] list_models received');
         void handleListModels(port, message);
@@ -60,6 +186,7 @@ async function handleChatSend(
   port: chrome.runtime.Port,
   message: Extract<PanelToBackground, { type: 'chat_send' }>,
   signal: AbortSignal,
+  confirmAction: (info: { tool: string; target: string }) => Promise<boolean>,
 ): Promise<void> {
   const post = (out: BackgroundToPanel): void => {
     try {
@@ -84,6 +211,8 @@ async function handleChatSend(
       sessionId: message.sessionId,
       history,
       extractPage: extractActivePage,
+      tabs: createTabOperations(),
+      confirmAction,
       signal,
       onDelta: (delta) => {
         post({ type: 'stream_chunk', sessionId: message.sessionId, delta });

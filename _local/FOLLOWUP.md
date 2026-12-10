@@ -38,11 +38,13 @@
    header (forbidden header), but the OpenCode Go gateway **accepted a session-header-only request** —
    a real-key Go call streamed a reply from the loaded extension. The custom-UA requirement is not
    enforceable from the extension and is not needed; PAYG remains the no-header fallback.
-   (b) tool-calling fidelity through the gateway's API-translation layer (epic 3). Story 2.1 ships the
-   tool loop; its hitl probes this first with a real `get_page` round-trip. The related deferral
-   (client robustness to tool-call delta fragments missing spec-required `index`/`id` fields) is
-   recorded in `deferred-work.md` and settles with the same probe. (c) CORS is
-   bypassed by `<all_urls>` host permission.
+    (b) tool-calling fidelity through the gateway's API-translation layer (epic 3). Story 2.1 ships the
+    tool loop and story 3.1 ships the first acting tools (`navigate`, `open_tab`, `web_search`,
+    `list_tabs`, `switch_tab`) behind the AD-4 gate; unit tests cover dispatch, but the real-key
+    gateway round-trip for a mutating tool remains unprobed (ticket hitl is false; the story 3.1
+    manual demo is recommended). The related deferral (client robustness to tool-call delta fragments
+    missing spec-required `index`/`id` fields) is recorded in `deferred-work.md` and settles with the
+    same probe. (c) CORS is bypassed by `<all_urls>` host permission.
 5. **IndexedDB availability inside the MV3 service worker** — **RESOLVED 2026-12-09 (hitl):** story
    1.2 ships Dexie over IndexedDB in the background; after closing and reopening the browser both
    conversations were listed and resumed with their own history, so IndexedDB works in the MV3 worker.
@@ -50,6 +52,12 @@
 6. **Firefox side panel:** `sidebarAction.setPanel` shim pointing at the same side-panel HTML;
    fallback chat-in-extension-tab. Verify with a real Firefox build.
 7. **Synthetic-event resistance** on common sites; per-site workarounds are post-MVP.
+22. **Story 3.1 manual demo (recommended; ticket hitl is false)** — with a real key loaded unpacked:
+    "open a new tab and search for X" prompts and, on confirm, opens DuckDuckGo results; declining
+    leaves no tab open and the decline appears in the transcript; "navigate to chrome://settings"
+    is refused without a prompt; "what tabs are open?" / "switch to the second tab" run unprompted;
+    gate OFF executes a navigation without prompting. This also probes real-key tool-calling fidelity
+    for a mutating tool (item 4b).
 
 ## Risks (accepted / mitigated)
 
@@ -59,13 +67,18 @@
    User shared a Console screenshot containing (truncated) personal API keys on 2026-12-09;
    recommend rotating those keys in Console if the full values were ever exposed elsewhere.
 10. **BMad security posture** — Skills CLI scanners rate several BMad skills Med/High/Critical
-    because they intentionally run Python scripts via `uv`, read third-party text, and can install
-    skills. User mandated BMad V7; treat as trusted open-source tooling (56k★, MIT). Review
-    `_bmad/custom/` additions before trusting.
+   because they intentionally run Python scripts via `uv`, read third-party text, and can install
+   skills. User mandated BMad V7; treat as trusted open-source tooling (56k★, MIT). Review
+   `_bmad/custom/` additions before trusting.
 11. **`<all_urls>` install warning** — expected for this class of tool; unpacked local install.
 12. **Cost/limits** — OpenCode Go usage bills against the subscription allowance (5h/weekly/
-    monthly meters); OpenRouter bills the user's key. Model choice in settings controls spend.
+   monthly meters); OpenRouter bills the user's key. Model choice in settings controls spend.
 13. **MV3 worker lifecycle** — persist state per message; keep streaming alive during loops.
+    Story 3.1 adds a 5-minute confirmation wait on the panel port; an idle worker with the panel
+    port open is the intended keepalive path.
+23. **Action-log durability on failed turns** — a mutating action's log/decline is lost if a later
+    provider round fails or the panel disconnects (failed turns persist nothing, story 1.1).
+    Recorded in `deferred-work.md`; fix needs per-action persistence or a separate store.
 
 ## Deferred / out of scope for MVP
 

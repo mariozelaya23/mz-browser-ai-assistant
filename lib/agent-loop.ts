@@ -11,7 +11,7 @@
 import { streamChatCompletion } from '@/lib/client';
 import { buildTurnContext, unavailablePageNote, wrapPageData } from '@/lib/context';
 import { applyRollingSummary } from '@/lib/summary';
-import { dispatchTool, toolSchemas } from '@/lib/tools';
+import { dispatchTool, toolSchemas, type TabOperations } from '@/lib/tools';
 import type { AppSettings, ChatMessage, PageExtraction } from '@/types';
 
 export interface AgentTurnOptions {
@@ -24,6 +24,14 @@ export interface AgentTurnOptions {
   extractPage: () => Promise<PageExtraction | null>;
   onDelta: (text: string) => void;
   signal?: AbortSignal;
+  /** chrome.tabs-backed operations for the tab tools (story 3.1). */
+  tabs?: TabOperations;
+  /**
+   * Panel confirmation requester for mutating tools (AD-4): resolves true only
+   * when the user confirms; the background resolves declines on timeout or
+   * disconnect, and an omitted requester fails closed (declined).
+   */
+  confirmAction?: (info: { tool: string; target: string }) => Promise<boolean>;
 }
 
 /** Visible note streamed when the turn is cut at the tool-call cap (E02-REQ-07). */
@@ -89,9 +97,25 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
       const result = await dispatchTool(call.function.name, call.function.arguments, {
         extractPage: options.extractPage,
         pageTokens: budget.pageTokens,
+        tabs: options.tabs,
+        searchEngine: options.settings.search.engine,
+        gate: {
+          confirmEnabled: options.settings.gate.confirmEnabled,
+          confirm: options.confirmAction,
+        },
       });
       callsUsed += 1;
-      messages.push({ role: 'tool', toolCallId: call.id, content: result });
+      // Action-log lines (E03-REQ-03) stream over the same channel and join the
+      // assistant text, so existing turn persistence stores them with the
+      // assistant message. The trailing newline keeps the model's answer on its
+      // own line after the log.
+      if (result.log) {
+        const prefix = assistantText && !assistantText.endsWith('\n') ? '\n' : '';
+        const chunk = `${prefix}${result.log}\n`;
+        assistantText += chunk;
+        options.onDelta(chunk);
+      }
+      messages.push({ role: 'tool', toolCallId: call.id, content: result.content });
     }
     // A fully dispatched batch may be followed by another streamed round: if
     // the model now answers with no further calls, the turn completes under

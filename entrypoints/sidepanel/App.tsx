@@ -30,6 +30,12 @@ export default function App() {
   const [models, setModels] = useState<string[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsError, setModelsError] = useState<string | null>(null);
+  // Pending confirmation prompt from the background (AD-4/E03-REQ-01).
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    confirmId: string;
+    tool: string;
+    target: string;
+  } | null>(null);
 
   // Stable uuid per side-panel session (OpenCode Go `x-opencode-session`).
   const sessionIdRef = useRef<string>(crypto.randomUUID());
@@ -129,12 +135,14 @@ export default function App() {
       }
       case 'stream_end': {
         setStreaming(false);
+        setPendingConfirm(null);
         // Re-request the list so `updatedAt` ordering stays fresh after a turn.
         refreshConversations();
         break;
       }
       case 'stream_error': {
         setStreaming(false);
+        setPendingConfirm(null);
         setError(incoming.error);
         // Drop the failed turn — a partial assistant bubble if deltas streamed,
         // then the user message — and keep its draft in the input (E01-REQ-03).
@@ -151,6 +159,14 @@ export default function App() {
           return next;
         });
         setDraft(lastSentRef.current);
+        break;
+      }
+      case 'action_confirm': {
+        setPendingConfirm({
+          confirmId: incoming.confirmId,
+          tool: incoming.tool,
+          target: incoming.target,
+        });
         break;
       }
       case 'models_result': {
@@ -347,6 +363,33 @@ export default function App() {
     [connectPort],
   );
 
+  // Answer the background's confirmation prompt (AD-4): the background gates
+  // execution; the panel only records the user's choice.
+  const respondConfirm = useCallback(
+    (approved: boolean) => {
+      const request = pendingConfirm;
+      if (!request) {
+        return;
+      }
+      setPendingConfirm(null);
+      const port = portRef.current ?? connectPort();
+      try {
+        port.postMessage({
+          type: 'action_confirm_result',
+          sessionId: sessionIdRef.current,
+          confirmId: request.confirmId,
+          approved,
+        });
+      } catch {
+        setError({
+          step: 'connect',
+          message: 'Could not reach the assistant. Check the extension and try again.',
+        });
+      }
+    },
+    [pendingConfirm, connectPort],
+  );
+
   if (view === 'settings' && settings) {
     return (
       <SettingsForm
@@ -413,6 +456,25 @@ export default function App() {
           >
             ✕
           </button>
+        </div>
+      )}
+
+      {pendingConfirm && (
+        <div className="confirm-bar" role="alertdialog" aria-label="Confirm browser action">
+          <div className="confirm-text">
+            <strong>Confirm action</strong>
+            <span>
+              {pendingConfirm.tool} → {pendingConfirm.target}
+            </span>
+          </div>
+          <div className="confirm-actions">
+            <button type="button" onClick={() => respondConfirm(true)}>
+              Confirm
+            </button>
+            <button className="ghost" type="button" onClick={() => respondConfirm(false)}>
+              Decline
+            </button>
+          </div>
         </div>
       )}
 

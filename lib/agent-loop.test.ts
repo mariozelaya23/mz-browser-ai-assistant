@@ -10,6 +10,7 @@ import { streamChatCompletion } from '@/lib/client';
 import { partialResultsNote, runAgentTurn } from './agent-loop';
 import { CONVERSATION_SUMMARY_CLOSE } from './summary';
 import { PAGE_DATA_CLOSE, unavailablePageNote, wrapPageData } from './context';
+import type { TabOperations } from './tools';
 import type { AppSettings, ChatMessage, PageExtraction, ToolCall } from '@/types';
 
 vi.mock('@/lib/client', () => {
@@ -30,6 +31,7 @@ const settings: AppSettings = {
   provider: { preset: 'openrouter', apiKey: 'k', model: 'm', baseUrl: '' },
   gate: { confirmEnabled: true },
   budget: { pageTokens: 8000, summaryThreshold: 6000, maxToolCalls: 10 },
+  search: { engine: '' },
 };
 
 const history: ChatMessage[] = [
@@ -42,12 +44,27 @@ const page: PageExtraction = {
   text: 'Live article text.',
 };
 
+function makeTabs(overrides?: Partial<TabOperations>): TabOperations {
+  return {
+    navigate: vi.fn(async (url: string) => `Navigated the active tab to ${url}.`),
+    openTab: vi.fn(async (url: string) => `Opened ${url} in a new tab.`),
+    listTabs: vi.fn(async () => [
+      { id: 1, title: 'Docs', url: 'https://example.com/docs' },
+    ]),
+    activateTab: vi.fn(async (tabId: number) => `Activated tab ${tabId}.`),
+    get: vi.fn(async () => ({ title: 'Docs', url: 'https://example.com/docs' })),
+    ...overrides,
+  };
+}
+
 function makeOptions(overrides?: Partial<Parameters<typeof runAgentTurn>[0]>) {
   return {
     settings,
     sessionId: 'sess-1',
     history,
     extractPage: () => Promise.resolve<PageExtraction | null>(page),
+    tabs: makeTabs(),
+    confirmAction: vi.fn(async () => true),
     onDelta: () => undefined,
     ...overrides,
   };
@@ -107,15 +124,13 @@ describe('runAgentTurn — turn context (AD-3/AD-5, FRESH_PER_TURN)', () => {
     await runAgentTurn(makeOptions());
 
     const options = streamMock.mock.calls[0]?.[0];
-    expect(options?.tools).toEqual([
-      {
-        type: 'function',
-        function: {
-          name: 'get_page',
-          description: expect.any(String),
-          parameters: expect.any(Object),
-        },
-      },
+    expect(options?.tools?.map((tool) => tool.function.name)).toEqual([
+      'get_page',
+      'navigate',
+      'open_tab',
+      'web_search',
+      'list_tabs',
+      'switch_tab',
     ]);
   });
 });
@@ -183,6 +198,110 @@ describe('runAgentTurn — tool dispatch loop (TOOL_DISPATCH)', () => {
 
     const text = await runAgentTurn(makeOptions());
     expect(text).toBe('round two');
+  });
+});
+
+describe('runAgentTurn — action gate and log (E03-REQ-01/02/03, INV-2)', () => {
+  it('GATE_PROMPT + ACTION_LOG: confirms, executes, streams the log, and returns it for persistence', async () => {
+    const tabs = makeTabs();
+    const confirmAction = vi.fn(async () => true);
+    const deltas: string[] = [];
+    streamMock
+      .mockResolvedValueOnce({
+        toolCalls: [toolCall('call-1', 'navigate', JSON.stringify({ url: 'https://example.com/next' }))],
+      })
+      .mockImplementationOnce(async (options: Parameters<typeof streamChatCompletion>[0]) => {
+        options.onDelta('final');
+        return { toolCalls: [] };
+      });
+
+    const text = await runAgentTurn(
+      makeOptions({ tabs, confirmAction, onDelta: (d) => deltas.push(d) }),
+    );
+
+    expect(confirmAction).toHaveBeenCalledWith({
+      tool: 'navigate',
+      target: 'https://example.com/next',
+    });
+    expect(tabs.navigate).toHaveBeenCalledWith('https://example.com/next');
+    const log =
+      '[Action] navigate → https://example.com/next — done: Navigated the active tab to https://example.com/next.';
+    expect(text).toContain(log);
+    expect(text).toContain('final');
+    expect(deltas.join('')).toContain(log);
+    expect(messagesOf(1)[4]).toEqual({
+      role: 'tool',
+      toolCallId: 'call-1',
+      content: 'Navigated the active tab to https://example.com/next.',
+    });
+  });
+
+  it('DECLINE: skips the tab operation, feeds the decline back, and continues the turn', async () => {
+    const tabs = makeTabs();
+    const confirmAction = vi.fn(async () => false);
+    streamMock
+      .mockResolvedValueOnce({
+        toolCalls: [toolCall('call-1', 'open_tab', JSON.stringify({ url: 'https://example.com/' }))],
+      })
+      .mockImplementationOnce(async (options: Parameters<typeof streamChatCompletion>[0]) => {
+        options.onDelta('final');
+        return { toolCalls: [] };
+      });
+
+    const deltas: string[] = [];
+    const text = await runAgentTurn(
+      makeOptions({ tabs, confirmAction, onDelta: (d) => deltas.push(d) }),
+    );
+
+    expect(tabs.openTab).not.toHaveBeenCalled();
+    expect(text).toContain('[Action] open_tab → https://example.com/ — declined by the user');
+    expect(text).toContain('final');
+    expect(deltas.join('')).toContain('declined by the user');
+    const toolMessage = messagesOf(1)[4];
+    expect(toolMessage?.role).toBe('tool');
+    expect(toolMessage?.content).toMatch(/^Declined:/);
+  });
+
+  it('GATE_OFF: executes a mutating tool without asking the panel', async () => {
+    const tabs = makeTabs();
+    const confirmAction = vi.fn(async () => false);
+    const gateOff: AppSettings = {
+      ...settings,
+      gate: { confirmEnabled: false },
+    };
+    streamMock
+      .mockResolvedValueOnce({
+        toolCalls: [toolCall('call-1', 'navigate', JSON.stringify({ url: 'https://example.com/' }))],
+      })
+      .mockResolvedValueOnce({ toolCalls: [] });
+
+    const text = await runAgentTurn(makeOptions({ settings: gateOff, tabs, confirmAction }));
+
+    expect(confirmAction).not.toHaveBeenCalled();
+    expect(tabs.navigate).toHaveBeenCalledTimes(1);
+    expect(text).toContain('[Action] navigate → https://example.com/ — done:');
+  });
+
+  it('reports a blocked target to the model and logs the refusal without prompting', async () => {
+    const tabs = makeTabs();
+    const confirmAction = vi.fn(async () => true);
+    streamMock
+      .mockResolvedValueOnce({
+        toolCalls: [
+          toolCall('call-1', 'navigate', JSON.stringify({ url: 'chrome://settings/' })),
+        ],
+      })
+      .mockImplementationOnce(async (options: Parameters<typeof streamChatCompletion>[0]) => {
+        options.onDelta('final');
+        return { toolCalls: [] };
+      });
+
+    const text = await runAgentTurn(makeOptions({ tabs, confirmAction }));
+
+    expect(confirmAction).not.toHaveBeenCalled();
+    expect(tabs.navigate).not.toHaveBeenCalled();
+    expect(text).toContain('[Action] navigate → chrome://settings/ — refused:');
+    expect(messagesOf(1)[4]?.content).toMatch(/^Refused:/);
   });
 });
 

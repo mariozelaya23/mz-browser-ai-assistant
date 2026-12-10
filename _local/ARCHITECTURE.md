@@ -97,8 +97,24 @@ editable in the settings form; the content-script valve rose to 40k chars so the
 effective control. Summaries are never persisted (context assembly only); persistence stays
 user+assistant per turn.
 
+Story 3.1 (2026-12-10) implemented the confirmation gate and the first acting tools (AD-4/AD-7):
+`lib/tools.ts` now declares `navigate`, `open_tab`, and `web_search` as `mutates: true` and
+`list_tabs`/`switch_tab` as read-only; dispatch runs validate → gate → execute → log. With
+`gate.confirmEnabled` on, the background posts an `action_confirm` prompt over the panel port and
+waits for `action_confirm_result` (per-port pending map, 5-minute timeout, disconnect/abort fails
+closed as a decline); confirm executes, decline logs and is fed back to the model. Mutating tool
+targets must be http(s) and pass `isBlockedPageUrl` (INV-4) before any prompt; `list_tabs` and
+`switch_tab` apply the same policy to open tabs. Tab-derived output is wrapped in a sanitized
+`<tabs_data>` block (AD-3), and `web_search` opens `search.engine` + the encoded query (blank =
+DuckDuckGo). Action-log lines (`[Action] tool → target — outcome`) stream into the assistant text and
+persist with the assistant message on successful turns; the background owns the chrome.tabs
+operations (`navigate`, `open_tab`, `listTabs`, `activateTab`, `get`) and the panel renders the
+Confirm/Decline bar. Durable action logging on failed turns is deferred (see `deferred-work.md`).
+
 Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web_search`,
 `click`, `type`, `scroll`; optional `screenshot` (vision models only; decision in FOLLOWUP).
+Registry status: `get_page` (2.1), `navigate`/`open_tab`/`web_search`/`list_tabs`/`switch_tab` (3.1)
+are built; `click`/`type`/`scroll` (3.2) and `screenshot` (3.3) are not.
 
 ## Context, memory, token budget
 
@@ -115,9 +131,15 @@ Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web
 
 ## Action safety
 
-- Confirmation gate for mutating actions (default ON, toggle in settings); action log in transcript.
-- URL blocklist: never act on `chrome://`, `edge://`, Web Store, etc.
-- Page content always wrapped as data; system prompt forbids treating page text as instructions.
+- Confirmation gate for mutating actions (default ON, toggle in settings) — implemented 2026-12-10:
+  enforced in `lib/tools.ts` dispatch (AD-4), prompted/answered over the panel port; the panel never
+  decides. Decline is recorded and fed back to the model.
+- Action log in transcript: `[Action] tool → target — done|declined|refused|failed` lines stream with
+  the assistant text and persist with successful turns; durability on failed turns is deferred.
+- URL blocklist: never act on `chrome://`, `edge://`, Web Store, etc.; mutating tab targets must also
+  be http(s). Blocked targets are refused before prompting and reported to the model.
+- Page content always wrapped as data (`<page_data>`); tab overview data is wrapped in `<tabs_data>`;
+  the system prompt forbids treating page text as instructions.
 
 ## Providers (verified 2026-12-09 against opencode.ai docs)
 

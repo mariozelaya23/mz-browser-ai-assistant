@@ -29,7 +29,7 @@ Mario Zelaya / mariozelaya23@gmail.com).
 
 Node v22.13.0 · npm 11.21.3 · git 2.47.1 · uv 0.7.19 · Windows (PowerShell 5.1) · Kilo CLI.
 
-## State after Phase 3 + stories 1.1–2.2 (2026-12-09)
+## State after Phase 3 + stories 1.1–3.1 (2026-12-10)
 
 Phase 1 (commit `b7f7e9d`): git init; BMad V7 installed; `bmad setup`; `_local/` docs.
 Phase 2 (commit `70ab51d`): all planning artifacts produced, validated, and **approved by the user**.
@@ -60,7 +60,8 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
 - Story 1.1 delivers four provider presets (OpenCode Go / OpenCode Pay-as-you-go / OpenRouter /
   Custom), settings (preset/key/model/gate) in `chrome.storage.local`, an OpenAI-compatible fetch+SSE
   streaming client in the background, and a streaming side-panel chat with `{ step, message }` errors
-  and draft preservation. Page reading (2.1) and browser actions (epic 3) are NOT built.
+  and draft preservation. Page reading (2.1) and browser actions (epic 3) were not built at that
+  point.
 - Verification green: `npm run typecheck`, `npm test` (20 Vitest tests), `npm run lint`, `npm run build`
   (`.output/chrome-mv3`), INV-1 grep clean. Plan status `built`
   (`tickets/epic-chat-core/tickets/story-first-streamed-conversation-plan.md`). Quick-lens review:
@@ -109,7 +110,7 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   correctly reported having no web-search tool (epic 3 boundary). The optional forced `get_page`
   probe was skipped at the user's discretion — FOLLOWUP #4(b) and the deferred delta-shape item in
   `deferred-work.md` stay open. Budget truncation / rolling summary / configurable cap are story 2.2;
-  browser actions (epic 3) are NOT built.
+  browser actions (epic 3) were not built at that point.
 - **Hitl observations (2026-12-09):** on the Chrome New Tab (`chrome://newtab`) the assistant
   reported page content unavailable and completed the turn — E02-REQ-03 / INV-4 verified live — and
   the model correctly stated it has no web-search tool (epic 3 boundary; the registry holds only
@@ -143,28 +144,45 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   hitl is false — unit tests carry acceptance; the E02-REQ-05 manual demo (a long conversation rolls
   into a summary and follow-ups still answer well) is recommended, not required. Epic-page-reading
   is complete; browser actions (epic 3) are NOT built.
+- **Story 3.1 "Navigation, tabs, and search behind the confirmation gate" built (2026-12-10):** epic 3's
+  safety machinery and first acting tools. `lib/tools.ts` now holds six tools: `navigate`, `open_tab`,
+  `web_search` (`mutates: true`) and `list_tabs`, `switch_tab` (read-only, auto-execute), beside
+  `get_page`. Dispatch runs validate → gate → execute → log (AD-4/AD-7); with `gate.confirmEnabled`
+  on, the background posts `action_confirm` over the panel port and waits for `action_confirm_result`
+  (per-port pending map keyed by confirmId; 5-minute timeout; disconnect/abort fails closed as a
+  decline). Confirm executes and logs; decline logs and is fed back to the model; read-only tools skip
+  the gate. Blocked/non-http(s) targets are refused before any prompt and reported to the model
+  (INV-4), including `switch_tab` against an internal/non-http tab; tab-derived rows are wrapped in a
+  sanitized `<tabs_data>` block (AD-3). `web_search` opens `search.engine` + the encoded query (blank
+  = DuckDuckGo; new settings text field). Action-log lines (`[Action] tool → target — outcome`) stream
+  into the assistant text and persist with the assistant message on successful turns. Background owns
+  the `chrome.tabs` operations; the panel renders a Confirm/Decline bar. Verified green: typecheck,
+  132 Vitest tests, lint, build (`.output/chrome-mv3`), INV-1 grep. Quick-lens review: 7 findings →
+  3 patches applied (blocked `switch_tab` refusal logging, AD-3 `<tabs_data>` wrapping, full http(s)
+  policy for tab tools), 1 false, 2 low rejected, 1 deferred (action-log durability on failed turns —
+  `deferred-work.md`). Plan status `built`
+  (`tickets/epic-browser-actions/tickets/story-navigation-tabs-and-search-behind-the-gate-plan.md`).
+  Ticket hitl is false — unit tests carry acceptance; the story 3.1 manual demo (gate-confirmed search,
+  decline, `chrome://` refusal, tab overview) is recommended, not required. Stories 3.2/3.3 are NOT
+  built.
 
-## Next conversation: story 3.1 (navigation, tabs, and search behind the gate)
+## Next conversation: story 3.2 (page-interaction actor)
 
-Story 2.2 is built, verified green, quick-lens reviewed, and committed; epic-page-reading is complete
-(the E02-REQ-05 manual demo stays recommended-but-optional — fold a load-unpacked sanity pass into
-the start of the next session or skip it at your discretion). Build story 3.1 "Navigation, tabs, and
-search behind the confirmation gate"
-(`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-navigation-tabs-and-search-behind-the-gate.md`)
-with `bmad-build`: epic 3's first story — the confirmation gate (AD-4), the first mutating tools
-(`navigate`, `open_tab`, `list_tabs`, `switch_tab`, `web_search` with the DuckDuckGo default), and
-the registry's `mutates` flag driving real behavior. Tree note: `tickets.py next` still lists the 3.x
-stories as blocked by the epic-page-reading gate — a tree formality (the epic container carries no
-`status: done`, same as epic-chat-core did); the real dependency (story 2.1's tool-execution loop) is
-complete, and `bmad-build` accepts explicitly named tickets. Do NOT build 3.2/3.3 yet. Follow phase
-rules each phase: implement → test → commit only if clean → update all four `_local/` docs → handoff
-instructions. A fresh invocation:
+Story 3.1 is built, verified green, quick-lens reviewed, and committed. Build story 3.2 "Click, type,
+and scroll on the page"
+(`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-click-type-and-scroll-on-the-page.md`)
+with `bmad-build`: the content-script actor (AD-2 keeps the DOM work there), the `click`, `type`, and
+`scroll` tools with `mutates: true`, and reuse of the story-3.1 gate/log/blocklist machinery. Do NOT
+build 3.3 yet. Tree note: `tickets.py next` still lists 3.x as blocked by the epic-page-reading gate —
+a tree formality; the real dependencies (2.1 loop + 3.1 gate) are complete, and `bmad-build` accepts
+explicitly named tickets. The optional story 3.1 manual demo can be folded into the start of the next
+session or skipped at the user's discretion. Follow phase rules each phase: implement → test → commit
+only if clean → update all four `_local/` docs → handoff instructions. A fresh invocation:
 
-> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Story 2.2 (context budget) is built,
-> verified, reviewed, and committed; epic-page-reading is complete. Build story 3.1 "Navigation,
-> tabs, and search behind the confirmation gate"
-> (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-navigation-tabs-and-search-behind-the-gate.md`)
-> using `bmad-build`. Do NOT build 3.2/3.3 yet. Load-unpacked and real-key steps are human (hitl).
+> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Story 3.1 (gate + navigation/tabs/search) is
+> built, verified, reviewed, and committed. Build story 3.2 "Click, type, and scroll on the page"
+> (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-click-type-and-scroll-on-the-page.md`)
+> using `bmad-build`. Do NOT build 3.3 yet. Load-unpacked and real-key steps are human (hitl).
 > Follow phase rules: implement → test → commit only if clean → update all four `_local/` docs →
 > handoff instructions.
 

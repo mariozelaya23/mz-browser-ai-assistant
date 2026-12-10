@@ -48,6 +48,7 @@ export default function SettingsForm({
   const [pageTokens, setPageTokens] = useState(initial.budget.pageTokens);
   const [summaryThreshold, setSummaryThreshold] = useState(initial.budget.summaryThreshold);
   const [maxToolCalls, setMaxToolCalls] = useState(initial.budget.maxToolCalls);
+  const [searchEngine, setSearchEngine] = useState(initial.search.engine);
 
   const labelFor = (id: ProviderPreset): string =>
     PRESET_LABELS.find((entry) => entry.id === id)?.label ?? id;
@@ -64,6 +65,7 @@ export default function SettingsForm({
       provider: { preset, apiKey, model, baseUrl },
       gate: { confirmEnabled },
       budget: { pageTokens, summaryThreshold, maxToolCalls },
+      search: { engine: searchEngine },
     });
   };
 
@@ -194,6 +196,16 @@ export default function SettingsForm({
             min={BUDGET_MINIMUMS.maxToolCalls}
             step={1}
             onChange={(event) => setMaxToolCalls(parseBudget(event.target.value, initial.budget.maxToolCalls))}
+          />
+        </label>
+
+        <label>
+          Search engine URL prefix (blank = DuckDuckGo)
+          <input
+            type="text"
+            value={searchEngine}
+            placeholder="https://duckduckgo.com/?q="
+            onChange={(event) => setSearchEngine(event.target.value)}
           />
         </label>
 

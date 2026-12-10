@@ -39,10 +39,16 @@ export const BUDGET_MINIMUMS: BudgetSettings = {
   maxToolCalls: 1,
 };
 
+/** Search settings (story 3.1, E03-REQ-06): `engine` is a URL prefix; blank = DuckDuckGo. */
+export interface SearchSettings {
+  engine: string;
+}
+
 export interface AppSettings {
   provider: ProviderSettings;
   gate: GateSettings;
   budget: BudgetSettings;
+  search: SearchSettings;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -59,6 +65,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
     pageTokens: 8000,
     summaryThreshold: 6000,
     maxToolCalls: 10,
+  },
+  search: {
+    engine: '',
   },
 };
 
@@ -149,6 +158,13 @@ export type PanelToBackground =
       type: 'conversation_load';
       sessionId: string;
       conversationId: string;
+    }
+  | {
+      /** Panel answer to an `action_confirm` prompt (story 3.1, E03-REQ-01). */
+      type: 'action_confirm_result';
+      sessionId: string;
+      confirmId: string;
+      approved: boolean;
     };
 
 /** Background -> panel messages over the same port. */
@@ -171,6 +187,14 @@ export type BackgroundToPanel =
       sessionId: string;
       conversationId: string;
       messages: StoredMessage[];
+    }
+  | {
+      /** Background request for the user to confirm one mutating tool (AD-4). */
+      type: 'action_confirm';
+      sessionId: string;
+      confirmId: string;
+      tool: string;
+      target: string;
     };
 
 /** Background -> content script messages (AD-2: the content script only reads the DOM). */

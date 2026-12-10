@@ -43,6 +43,7 @@ const settings: AppSettings = {
   },
   gate: { confirmEnabled: false },
   budget: { pageTokens: 7000, summaryThreshold: 5000, maxToolCalls: 8 },
+  search: { engine: 'https://example.com/search?q=' },
 };
 
 beforeEach(() => {
@@ -85,6 +86,12 @@ describe('loadSettings', () => {
     const loaded = await loadSettings();
     expect(loaded.budget).toEqual(DEFAULT_SETTINGS.budget);
   });
+
+  it('falls back to DuckDuckGo (blank engine) for a non-string search engine', async () => {
+    await chrome.storage.local.set({ [SETTING_KEYS.searchEngine]: 42 });
+    const loaded = await loadSettings();
+    expect(loaded.search).toEqual(DEFAULT_SETTINGS.search);
+  });
 });
 
 describe('saveSettings / loadSettings round-trip', () => {
@@ -103,6 +110,7 @@ describe('saveSettings / loadSettings round-trip', () => {
       [SETTING_KEYS.budgetPageTokens]: 7000,
       [SETTING_KEYS.budgetSummaryThreshold]: 5000,
       [SETTING_KEYS.budgetMaxToolCalls]: 8,
+      [SETTING_KEYS.searchEngine]: 'https://example.com/search?q=',
     });
   });
 });
@@ -132,7 +140,27 @@ describe('validateSettings', () => {
     expect(problem).toMatch(/base url/i);
   });
 
+  it('blocks an unparseable search engine prefix', () => {
+    const problem = validateSettings({
+      ...settings,
+      search: { engine: 'not a url' },
+    });
+    expect(problem).toMatch(/search engine/i);
+  });
+
+  it('blocks a non-http(s) search engine prefix', () => {
+    const problem = validateSettings({
+      ...settings,
+      search: { engine: 'chrome://settings/?q=' },
+    });
+    expect(problem).toMatch(/http/i);
+  });
+
   it('accepts a complete non-custom configuration', () => {
     expect(validateSettings(settings)).toBeNull();
+  });
+
+  it('accepts a blank search engine (DuckDuckGo default)', () => {
+    expect(validateSettings({ ...settings, search: { engine: '' } })).toBeNull();
   });
 });

@@ -21,7 +21,7 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
 | 1 | Bootstrap | git init; BMad V7 skills (core-tools + method) installed; `bmad setup`; `_local/` docs; first commit | Repo initialized, BMad setup `current: true`, docs committed | **done** (2026-12-09) |
 | 2 | BMad planning | `bmad-project-context` (AGENTS.md, deferred from Phase 1); initiative spec, architecture doc, epic/story tickets in `_bmad-output/` | User reviews and approves planning artifacts | **done** (2026-12-09 — artifacts committed; exit = user approval, next conversation) |
 | 3 | Scaffold | WXT + React + TypeScript extension project; deps (dexie); side panel + background + content script entrypoints skeleton — folds into story 1.1 (`epic-chat-core`) | `npm run dev` builds; extension loads unpacked in Chrome | **done** (2026-12-09 — story 1.1 built, verified, and hitl-confirmed: a real OpenCode Go key streamed a reply in Chrome; Dexie deferred to story 1.2) |
-| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 7 stories (chat core → page reading → browser actions); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; next story 3.1, epic 3) |
+| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 7 stories (chat core → page reading → browser actions); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; next story 3.2, epic 3) |
 | 5 | Verify & document | typecheck, tests, lint; manual test checklist; usage docs; Firefox load check | Clean build + checklist passed; docs updated | pending |
 
 ## Notes
@@ -82,4 +82,20 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   enforcement moved to the dispatch path so an exactly-at-cap turn still gets its answer round),
   4 false, 2 low rejected, 1 deferred (malformed-retry limit → `deferred-work.md`). Ticket hitl is
   false — unit tests carry acceptance; the E02-REQ-05 manual demo is recommended, not required.
-  Epic-page-reading is complete; next: story 3.1 (epic 3, browser actions).
+  Epic-page-reading is complete.
+- Phase 4 / story 3.1 (2026-12-10): built via `bmad-build` — epic 3's safety machinery and first
+  acting tools. `lib/tools.ts` now holds the AD-7 registry with six tools: `navigate`, `open_tab`,
+  `web_search` (`mutates: true`), `list_tabs`, `switch_tab` (read-only, auto-execute), plus `get_page`.
+  Dispatch runs validate → gate → execute → log; `gate.confirmEnabled` (setting from 1.1) triggers a
+  panel confirmation through `action_confirm`/`action_confirm_result` (per-port pending map, 5-minute
+  timeout, disconnect/abort fail-closed as decline). Confirm executes and logs; decline logs and feeds
+  the decline back to the model. Blocked/non-http(s) targets are refused before prompting; tab data is
+  wrapped in a sanitized `<tabs_data>` block (AD-3); `web_search` uses `search.engine` (blank =
+  DuckDuckGo, new settings field). Action-log lines stream and persist with the assistant message on
+  successful turns. Background owns the chrome.tabs operations; the panel renders the confirm bar.
+  Verified green: typecheck, 132 Vitest tests, lint, build (`.output/chrome-mv3`), INV-1 grep.
+  Quick-lens review: 7 findings → 3 patches applied (blocked `switch_tab` refusal logging, AD-3
+  `<tabs_data>` wrapping, full http(s) policy for tab tools), 1 false, 2 low rejected, 1 deferred
+  (action-log durability on failed turns → `deferred-work.md`). Ticket hitl is false; the manual demo
+  (gate-confirmed search, decline, `chrome://` refusal, tab overview) is recommended, not required.
+  Next: story 3.2 (`click`/`type`/`scroll`).
