@@ -102,34 +102,41 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   (tool-call delta field robustness — `deferred-work.md`, settled by the hitl `get_page` probe),
   1 false. Plan status `built`
   (`tickets/epic-page-reading/tickets/story-assistant-answers-from-the-live-page-plan.md`).
-  **Story 2.1 is awaiting hitl** (human: load unpacked + real key — seed-page Q&A, navigate
-  follow-up, `chrome://` unavailable; optional: force a `get_page` call to probe gateway tool
-  fidelity, FOLLOWUP #4(b)). Budget truncation / rolling summary / configurable cap are story 2.2;
+  **Story 2.1 hitl PASSED (2026-12-09):** live page Q&A summarized an arbeitnow.nl job listing
+  correctly from the fresh extraction (E02-REQ-06 / OKR-2); a same-conversation follow-up after
+  navigating away from the New Tab reflected the new page with no stale text (AD-5 / E02-REQ-02); the
+  `chrome://newtab` turn reported content unavailable and completed (E02-REQ-03 / INV-4); the model
+  correctly reported having no web-search tool (epic 3 boundary). The optional forced `get_page`
+  probe was skipped at the user's discretion — FOLLOWUP #4(b) and the deferred delta-shape item in
+  `deferred-work.md` stay open. Budget truncation / rolling summary / configurable cap are story 2.2;
   browser actions (epic 3) are NOT built.
+- **Hitl observations (2026-12-09):** on the Chrome New Tab (`chrome://newtab`) the assistant
+  reported page content unavailable and completed the turn — E02-REQ-03 / INV-4 verified live — and
+  the model correctly stated it has no web-search tool (epic 3 boundary; the registry holds only
+  `get_page`). Operational note: removing and re-loading the unpacked extension clears
+  `chrome.storage.local` + IndexedDB (Chrome wipes extension data on removal), so settings and
+  conversations reset on every reload — expected, not a bug; reconfigure after reload. Seed-page Q&A
+  then verified live (2026-12-09): on an arbeitnow.nl job listing the assistant summarized the live
+  page correctly (role, location, requirements, pay) — E02-REQ-06 / OKR-2 — and the same-conversation
+  follow-up after navigating away from the New Tab reflected the new page with no stale text
+  (AD-5 / E02-REQ-02 live). The optional forced `get_page` round-trip probe was skipped at the
+  user's discretion; FOLLOWUP #4(b) and the deferred delta-shape item in `deferred-work.md` stay open.
 
-## Next conversation: story 2.1 hitl, then story 2.2 (context budget)
+## Next conversation: story 2.2 (context budget)
 
-Story 2.1 is built, verified green, quick-lens reviewed, and committed — but **not yet hitl-confirmed**
-(hitl is human: load unpacked + real key). Next conversation: (1) run the story 2.1 hitl demo — on
-three seed pages (article, docs site, web app) ask "what is this page about?" and check the answer
-cites live content; navigate to a different page and ask a follow-up (answer reflects the new page,
-previous page text never appears); open a `chrome://` tab and ask (assistant states content is
-unavailable, turn completes); optional but recommended: ask the assistant to re-read/use the page tool
-to force a real `get_page` round-trip through the provider gateway (probes FOLLOWUP #4(b) tool-calling
-fidelity + the deferred delta-shape robustness item). Then (2) record the hitl result in the four
-`_local/` docs (commit if clean), and (3) build story 2.2 "Long conversations stay within the context
-budget"
+Story 2.1 is built, verified green, quick-lens reviewed, hitl-confirmed (2026-12-09), and committed;
+the optional `get_page` probe was skipped at the user's discretion (FOLLOWUP #4(b) and the deferred
+delta-shape item stay open). Build story 2.2 "Long conversations stay within the context budget"
 (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-page-reading/tickets/story-long-conversations-stay-within-budget.md`)
-with `bmad-build` — budget truncation (E02-REQ-04), rolling summary (E02-REQ-05), configurable
-tool-call cap + partial results (E02-REQ-07; make `MAX_TOOL_ROUNDS` configurable, sanity-check the
-FOLLOWUP #20 defaults). Do NOT build browser actions (epic 3) yet. Follow phase rules each phase:
-implement → test → commit only if clean → update all four `_local/` docs → handoff instructions. A
-fresh invocation:
+with `bmad-build`: page-budget truncation (E02-REQ-04), rolling summary (E02-REQ-05), and the
+configurable tool-call cap + partial-results reporting (E02-REQ-07 — make `MAX_TOOL_ROUNDS` in
+`lib/agent-loop.ts` configurable; sanity-check the FOLLOWUP #20 default values). Do NOT build browser
+actions (epic 3) yet. Follow phase rules each phase: implement → test → commit only if clean →
+update all four `_local/` docs → handoff instructions. A fresh invocation:
 
 > Read `_local/HANDOFF.md` and `_local/TODO.md` first. Story 2.1 (page reading + get_page tool loop)
-> is built and committed but awaiting hitl. Run the story 2.1 hitl demo (seed-page Q&A, navigate
-> follow-up, `chrome://` unavailable; optionally force a `get_page` round-trip), record the result in
-> the `_local/` docs, then build story 2.2 "Long conversations stay within the context budget"
+> is built, hitl-confirmed, and committed. Build story 2.2 "Long conversations stay within the
+> context budget"
 > (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-page-reading/tickets/story-long-conversations-stay-within-budget.md`)
 > using `bmad-build`. Do NOT build browser actions (epic 3) yet. Load-unpacked and real-key steps are
 > human (hitl). Follow phase rules: implement → test → commit only if clean → update all four `_local/`
