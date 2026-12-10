@@ -42,6 +42,7 @@ const settings: AppSettings = {
     baseUrl: 'https://example.com/v1',
   },
   gate: { confirmEnabled: false },
+  budget: { pageTokens: 7000, summaryThreshold: 5000, maxToolCalls: 8 },
 };
 
 beforeEach(() => {
@@ -64,6 +65,26 @@ describe('loadSettings', () => {
     const loaded = await loadSettings();
     expect(loaded.gate.confirmEnabled).toBe(DEFAULT_SETTINGS.gate.confirmEnabled);
   });
+
+  it('falls back to the budget defaults for non-numeric stored values', async () => {
+    await chrome.storage.local.set({
+      [SETTING_KEYS.budgetPageTokens]: 'lots',
+      [SETTING_KEYS.budgetSummaryThreshold]: null,
+      [SETTING_KEYS.budgetMaxToolCalls]: Number.NaN,
+    });
+    const loaded = await loadSettings();
+    expect(loaded.budget).toEqual(DEFAULT_SETTINGS.budget);
+  });
+
+  it('falls back to the budget defaults for values below the minimums', async () => {
+    await chrome.storage.local.set({
+      [SETTING_KEYS.budgetPageTokens]: 10,
+      [SETTING_KEYS.budgetSummaryThreshold]: -5,
+      [SETTING_KEYS.budgetMaxToolCalls]: 0,
+    });
+    const loaded = await loadSettings();
+    expect(loaded.budget).toEqual(DEFAULT_SETTINGS.budget);
+  });
 });
 
 describe('saveSettings / loadSettings round-trip', () => {
@@ -79,6 +100,9 @@ describe('saveSettings / loadSettings round-trip', () => {
       [SETTING_KEYS.model]: 'test-model',
       [SETTING_KEYS.baseUrl]: 'https://example.com/v1',
       [SETTING_KEYS.confirmEnabled]: false,
+      [SETTING_KEYS.budgetPageTokens]: 7000,
+      [SETTING_KEYS.budgetSummaryThreshold]: 5000,
+      [SETTING_KEYS.budgetMaxToolCalls]: 8,
     });
   });
 });

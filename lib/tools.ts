@@ -11,6 +11,8 @@ import type { ChatCompletionTool, PageExtraction } from '@/types';
 /** Dependencies a tool executor may need; injected to keep the registry testable. */
 export interface ToolContext {
   extractPage: () => Promise<PageExtraction | null>;
+  /** Page-token budget (story 2.2, E02-REQ-04); tool results truncate to it. */
+  pageTokens: number;
 }
 
 interface ToolDefinition {
@@ -31,7 +33,7 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
     parameters: { type: 'object', properties: {} },
     async execute(_args, ctx) {
       const page = await ctx.extractPage().catch(() => null);
-      return page ? wrapPageData(page) : unavailablePageNote();
+      return page ? wrapPageData(page, ctx.pageTokens) : unavailablePageNote();
     },
   },
 };

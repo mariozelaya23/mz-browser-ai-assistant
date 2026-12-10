@@ -5,8 +5,12 @@
 
 import type { BackgroundToContent, ContentToBackground, PageExtraction } from '@/types';
 
-/** Safety valve on extraction size; token-budget truncation is story 2.2 (E02-REQ-04). */
-const MAX_PAGE_TEXT_CHARS = 20000;
+/**
+ * Safety valve on pathological pages only: 40k chars ≈ 10k tokens sits above the
+ * default `budget.pageTokens` (8k tokens), so the settings budget is the
+ * effective control and truncation happens in the background wrapper (E02-REQ-04).
+ */
+const MAX_PAGE_TEXT_CHARS = 40000;
 
 export default defineContentScript({
   matches: ['<all_urls>'],

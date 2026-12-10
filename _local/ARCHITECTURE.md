@@ -81,8 +81,21 @@ user-role block (INV-3) and owns the INV-4 blocklist (`isBlockedPageUrl`, checke
 before any content-script message); `lib/tools.ts` is the AD-7 registry (`get_page`, `mutates: false`,
 schema + executor + flag declared once); `lib/agent-loop.ts` runs the turn loop (fresh extraction per
 turn → streamed rounds → registry dispatch → results fed back; hardcoded 10-round cap, `'tools'`
-error). Budget truncation, rolling summary, and the configurable cap remain story 2.2; mutating tools
-and the gate remain epic 3.
+error). Mutating tools and the gate remain epic 3.
+
+Story 2.2 (2026-12-09) added the budget layer: `lib/tokens.ts` provides the shared ≈4 chars/token
+estimator; `wrapPageData(page, pageTokens)` truncates page text (and `get_page` results, via
+`ToolContext.pageTokens`) to `budget.pageTokens` inside the wrapper with a visible marker;
+`lib/summary.ts` rolls older history into one labeled `<conversation_summary>` message (user role,
+INV-3) when estimated history exceeds `budget.summaryThreshold`, keeping the 8 most recent messages
+verbatim and falling back to drop-oldest truncation if the summary call fails (an aborted signal
+rethrows — disconnect still ends the turn); `lib/agent-loop.ts` enforces `budget.maxToolCalls` in
+the dispatch path — a cap hit completes the turn with a visible partial-results report streamed over
+the existing channel instead of throwing. Budgets are settings (`budget.pageTokens` 8000,
+`budget.summaryThreshold` 6000, `budget.maxToolCalls` 10; clamp-on-load minimums in `types.ts`),
+editable in the settings form; the content-script valve rose to 40k chars so the budget is the
+effective control. Summaries are never persisted (context assembly only); persistence stays
+user+assistant per turn.
 
 Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web_search`,
 `click`, `type`, `scroll`; optional `screenshot` (vision models only; decision in FOLLOWUP).
@@ -92,8 +105,12 @@ Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web
 - Multiple persistent conversations in IndexedDB; resumable across restarts.
 - Page content re-extracted per turn; only short excerpts persisted in history.
 - Per-turn context = system prompt + rolling summary + last N turns + page extraction.
-  Summarize older messages when history ≈ 60–70% of model context; page text ≈ 6–8k tokens.
-  Thresholds configurable.
+  Implemented (story 2.2, 2026-12-09): page text truncates to `budget.pageTokens` (default 8000,
+  ≈4 chars/token); older messages roll into a labeled summary when estimated history exceeds
+  `budget.summaryThreshold` (default 6000 — an absolute estimated-token count per the 2026-12-09
+  user decision; the "60–70% of model context" guideline is what users apply when tuning it);
+  the tool loop caps at `budget.maxToolCalls` (default 10) with a partial-results report. All three
+  are settings, editable in the settings form.
 - Cross-session per-site memory: deferred epic (architecture leaves room).
 
 ## Action safety

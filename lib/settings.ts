@@ -2,9 +2,11 @@
 // Keys follow the arch spine §Consistency conventions.
 
 import {
+  BUDGET_MINIMUMS,
   DEFAULT_SETTINGS,
   PROVIDER_PRESETS,
   type AppSettings,
+  type BudgetSettings,
   type GateSettings,
   type ProviderPreset,
   type ProviderSettings,
@@ -18,6 +20,9 @@ export const SETTING_KEYS = {
   model: 'provider.model',
   baseUrl: 'provider.baseUrl',
   confirmEnabled: 'gate.confirmEnabled',
+  budgetPageTokens: 'budget.pageTokens',
+  budgetSummaryThreshold: 'budget.summaryThreshold',
+  budgetMaxToolCalls: 'budget.maxToolCalls',
 } as const;
 
 function asString(value: unknown, fallback: string): string {
@@ -32,6 +37,17 @@ function asPreset(value: unknown): ProviderPreset {
 
 function asBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
+}
+
+/** Clamps a stored number on load: non-finite or below the minimum falls back to the default. */
+function asNumber(value: unknown, minimum: number, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= minimum
+    ? value
+    : fallback;
+}
+
+function asBudget(value: unknown, key: keyof BudgetSettings): number {
+  return asNumber(value, BUDGET_MINIMUMS[key], DEFAULT_SETTINGS.budget[key]);
 }
 
 /** Returns null when the settings are complete enough to save, else an inline message. */
@@ -66,8 +82,13 @@ export async function loadSettings(): Promise<AppSettings> {
       DEFAULT_SETTINGS.gate.confirmEnabled,
     ),
   };
+  const budget: BudgetSettings = {
+    pageTokens: asBudget(stored[SETTING_KEYS.budgetPageTokens], 'pageTokens'),
+    summaryThreshold: asBudget(stored[SETTING_KEYS.budgetSummaryThreshold], 'summaryThreshold'),
+    maxToolCalls: asBudget(stored[SETTING_KEYS.budgetMaxToolCalls], 'maxToolCalls'),
+  };
 
-  return { provider, gate };
+  return { provider, gate, budget };
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {
@@ -77,5 +98,8 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
     [SETTING_KEYS.model]: settings.provider.model.trim(),
     [SETTING_KEYS.baseUrl]: settings.provider.baseUrl.trim(),
     [SETTING_KEYS.confirmEnabled]: settings.gate.confirmEnabled,
+    [SETTING_KEYS.budgetPageTokens]: settings.budget.pageTokens,
+    [SETTING_KEYS.budgetSummaryThreshold]: settings.budget.summaryThreshold,
+    [SETTING_KEYS.budgetMaxToolCalls]: settings.budget.maxToolCalls,
   });
 }

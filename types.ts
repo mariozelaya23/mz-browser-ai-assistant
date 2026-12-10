@@ -22,9 +22,27 @@ export interface GateSettings {
   confirmEnabled: boolean;
 }
 
+/** Context-budget knobs (story 2.2, E02-REQ-04/05/07); values in estimated tokens (≈4 chars/token). */
+export interface BudgetSettings {
+  /** Max page-text tokens sent per turn (page block and get_page results truncate to it). */
+  pageTokens: number;
+  /** Absolute estimated-token threshold above which older history rolls into a summary. */
+  summaryThreshold: number;
+  /** Max tool calls the agent loop dispatches per turn before the partial-results report. */
+  maxToolCalls: number;
+}
+
+/** Minimum accepted values per budget field; below them (or non-finite) load clamps to the default. */
+export const BUDGET_MINIMUMS: BudgetSettings = {
+  pageTokens: 500,
+  summaryThreshold: 500,
+  maxToolCalls: 1,
+};
+
 export interface AppSettings {
   provider: ProviderSettings;
   gate: GateSettings;
+  budget: BudgetSettings;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -36,6 +54,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   gate: {
     confirmEnabled: true,
+  },
+  budget: {
+    pageTokens: 8000,
+    summaryThreshold: 6000,
+    maxToolCalls: 10,
   },
 };
 

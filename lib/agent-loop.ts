@@ -1,18 +1,18 @@
 // Agent loop (AD-2): the background's per-turn engine. Every turn starts with a
-// fresh page extraction (AD-5) wrapped as delimited data (AD-3), then streams
-// model rounds; requested tool calls dispatch through the registry (AD-7) and
-// their wrapped results are fed back until the model answers without tools.
-// Only the background imports this module; tool messages are loop-internal and
-// never persisted. A hardcoded round cap is the minimal safety floor (story 2.2
-// owns the configurable cap + partial results, E02-REQ-07).
+// rolling summary pass over the history (E02-REQ-05) and a fresh page
+// extraction (AD-5) truncated to the page-token budget inside its data wrapper
+// (AD-3/E02-REQ-04), then streams model rounds; requested tool calls dispatch
+// through the registry (AD-7) and their wrapped results are fed back until the
+// model answers without tools. The loop stops at the settings-driven cap
+// (budget.maxToolCalls) with a visible partial-results report instead of an
+// error (E02-REQ-07). Only the background imports this module; tool messages
+// are loop-internal and never persisted.
 
-import { ProviderCallError, streamChatCompletion } from '@/lib/client';
+import { streamChatCompletion } from '@/lib/client';
 import { buildTurnContext, unavailablePageNote, wrapPageData } from '@/lib/context';
+import { applyRollingSummary } from '@/lib/summary';
 import { dispatchTool, toolSchemas } from '@/lib/tools';
 import type { AppSettings, ChatMessage, PageExtraction } from '@/types';
-
-/** Hardcoded safety floor against a stuck loop; configurable in story 2.2. */
-export const MAX_TOOL_ROUNDS = 10;
 
 export interface AgentTurnOptions {
   settings: AppSettings;
@@ -26,19 +26,32 @@ export interface AgentTurnOptions {
   signal?: AbortSignal;
 }
 
+/** Visible note streamed when the turn is cut at the tool-call cap (E02-REQ-07). */
+export function partialResultsNote(cap: number): string {
+  return `[Stopped: reached the maximum of ${cap} tool calls for this turn — the results above are partial.]`;
+}
+
 /**
  * Runs one full agent turn and returns the accumulated assistant text across
- * every round. Throws ProviderCallError (step `'tools'`) when the round cap is
- * hit without a final answer.
+ * every round. The turn completes even when the tool-call cap is hit: the
+ * partial-results note is streamed through `onDelta` and included in the
+ * returned text, so it persists with the assistant message.
  */
 export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
+  const budget = options.settings.budget;
+  const history = await applyRollingSummary(options.history, options.settings, {
+    sessionId: options.sessionId,
+    signal: options.signal,
+  });
+
   const page = await options.extractPage().catch(() => null);
-  const pageBlock = page ? wrapPageData(page) : unavailablePageNote();
-  const messages: ChatMessage[] = buildTurnContext(options.history, pageBlock);
+  const pageBlock = page ? wrapPageData(page, budget.pageTokens) : unavailablePageNote();
+  const messages: ChatMessage[] = buildTurnContext(history, pageBlock);
   const tools = toolSchemas();
 
   let assistantText = '';
-  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+  let callsUsed = 0;
+  for (;;) {
     let roundContent = '';
     const { toolCalls } = await streamChatCompletion({
       preset: options.settings.provider.preset,
@@ -62,15 +75,26 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
 
     messages.push({ role: 'assistant', content: roundContent, toolCalls });
     for (const call of toolCalls) {
+      if (callsUsed >= budget.maxToolCalls) {
+        // Dispatching this call would exceed the cap (E02-REQ-07): the cap hit
+        // is a completed turn, not a failure. Stream the partial-results
+        // report over the existing channel so it is visible in the panel and
+        // persists with the assistant message, and end the turn immediately
+        // so the unanswered calls never reach a provider again.
+        const note = partialResultsNote(budget.maxToolCalls);
+        assistantText += note;
+        options.onDelta(note);
+        return assistantText;
+      }
       const result = await dispatchTool(call.function.name, call.function.arguments, {
         extractPage: options.extractPage,
+        pageTokens: budget.pageTokens,
       });
+      callsUsed += 1;
       messages.push({ role: 'tool', toolCallId: call.id, content: result });
     }
+    // A fully dispatched batch may be followed by another streamed round: if
+    // the model now answers with no further calls, the turn completes under
+    // the cap; if it requests more calls, the dispatch check above fires.
   }
-
-  throw new ProviderCallError(
-    'tools',
-    'The assistant exceeded the maximum number of tool rounds for this turn.',
-  );
 }

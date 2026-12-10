@@ -1,11 +1,14 @@
-// Vitest coverage for the agent loop (E02-REQ-01/02/03, AD-3/AD-5): fresh
-// extraction per turn, context shape, tool-call dispatch feedback, and the
-// hardcoded round cap. @/lib/client is mocked so the loop's stream calls are
-// observable without network access.
+// Vitest coverage for the agent loop (E02-REQ-01/02/03/04/05/07, AD-3/AD-5):
+// fresh extraction per turn, context shape, tool-call dispatch feedback, the
+// settings-driven tool-call cap with its partial-results report, and the
+// rolling-summary pass before context build. @/lib/client is mocked so the
+// loop's stream calls (turn rounds and the summary call) are observable
+// without network access.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { streamChatCompletion } from '@/lib/client';
-import { MAX_TOOL_ROUNDS, runAgentTurn } from './agent-loop';
+import { partialResultsNote, runAgentTurn } from './agent-loop';
+import { CONVERSATION_SUMMARY_CLOSE } from './summary';
 import { PAGE_DATA_CLOSE, unavailablePageNote, wrapPageData } from './context';
 import type { AppSettings, ChatMessage, PageExtraction, ToolCall } from '@/types';
 
@@ -26,6 +29,7 @@ const streamMock = vi.mocked(streamChatCompletion);
 const settings: AppSettings = {
   provider: { preset: 'openrouter', apiKey: 'k', model: 'm', baseUrl: '' },
   gate: { confirmEnabled: true },
+  budget: { pageTokens: 8000, summaryThreshold: 6000, maxToolCalls: 10 },
 };
 
 const history: ChatMessage[] = [
@@ -182,14 +186,149 @@ describe('runAgentTurn — tool dispatch loop (TOOL_DISPATCH)', () => {
   });
 });
 
-describe('runAgentTurn — round cap', () => {
-  it('ends the loop with a visible tools error after the hardcoded cap', async () => {
+describe('runAgentTurn — settings-driven tool-call cap (E02-REQ-07, TOOL_CAP)', () => {
+  it('stops at the cap and completes with the partial-results report instead of throwing', async () => {
     streamMock.mockResolvedValue({ toolCalls: [toolCall('call-x')] });
 
-    await expect(runAgentTurn(makeOptions())).rejects.toMatchObject({
-      name: 'ProviderCallError',
-      step: 'tools',
+    const deltas: string[] = [];
+    const text = await runAgentTurn(makeOptions({ onDelta: (d) => deltas.push(d) }));
+
+    expect(text).toContain(partialResultsNote(10));
+    expect(deltas[deltas.length - 1]).toBe(partialResultsNote(10));
+    // One stream round per dispatched call (10 dispatches) plus the refused
+    // round whose requested calls would exceed the cap: the note fires in its
+    // dispatch path and no call from it ever dispatches.
+    expect(streamMock).toHaveBeenCalledTimes(11);
+  });
+
+  it('uses the cap from budget.maxToolCalls in the report and round count', async () => {
+    streamMock.mockResolvedValue({ toolCalls: [toolCall('call-x')] });
+    const small: AppSettings = {
+      ...settings,
+      budget: { ...settings.budget, maxToolCalls: 2 },
+    };
+
+    const text = await runAgentTurn(makeOptions({ settings: small }));
+
+    expect(text).toBe(partialResultsNote(2));
+    expect(streamMock).toHaveBeenCalledTimes(3); // 2 dispatch rounds + 1 refused round
+  });
+
+  it('never dispatches more than the cap even when one round requests extra calls', async () => {
+    streamMock.mockResolvedValue({
+      toolCalls: [toolCall('c1'), toolCall('c2'), toolCall('c3')],
     });
-    expect(streamMock).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
+    const small: AppSettings = {
+      ...settings,
+      budget: { ...settings.budget, maxToolCalls: 2 },
+    };
+    let extractions = 0;
+    const options = makeOptions({
+      settings: small,
+      extractPage: () => {
+        extractions += 1;
+        return Promise.resolve<PageExtraction | null>(page);
+      },
+    });
+
+    const text = await runAgentTurn(options);
+
+    expect(text).toBe(partialResultsNote(2));
+    // The turn-start fresh extraction (AD-5) plus exactly `cap` dispatches:
+    // c3 is skipped mid-batch, so no third tool result is produced.
+    expect(extractions).toBe(3);
+    expect(streamMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not emit the report when the model answers within the cap', async () => {
+    streamMock
+      .mockResolvedValueOnce({ toolCalls: [toolCall('call-1')] })
+      .mockImplementationOnce(async (options: Parameters<typeof streamChatCompletion>[0]) => {
+        options.onDelta('final');
+        return { toolCalls: [] };
+      });
+
+    const deltas: string[] = [];
+    const text = await runAgentTurn(makeOptions({ onDelta: (d) => deltas.push(d) }));
+
+    expect(text).toBe('final');
+    expect(text).not.toContain('Stopped');
+  });
+});
+
+describe('runAgentTurn — rolling summary before context build (E02-REQ-05)', () => {
+  it('SUMMARY_ROLLOVER: summarizes the older prefix before assembling the turn context', async () => {
+    const overThreshold: AppSettings = {
+      ...settings,
+      budget: { ...settings.budget, summaryThreshold: 100 },
+    };
+    const longHistory: ChatMessage[] = [
+      { role: 'user', content: 'old-' + 'x'.repeat(500) },
+      { role: 'assistant', content: 'a1-' + 'x'.repeat(500) },
+      { role: 'user', content: 'u2-' + 'x'.repeat(500) },
+      { role: 'assistant', content: 'a3-' + 'x'.repeat(500) },
+      { role: 'user', content: 'current question' },
+    ];
+    // The summary call has no tools; every turn round does.
+    streamMock.mockImplementation(async (options: Parameters<typeof streamChatCompletion>[0]) => {
+      if (!options.tools) {
+        options.onDelta('Summary of the earlier turns.');
+        return { toolCalls: [] };
+      }
+      options.onDelta('final');
+      return { toolCalls: [] };
+    });
+
+    const text = await runAgentTurn(
+      makeOptions({ settings: overThreshold, history: longHistory }),
+    );
+
+    expect(text).toBe('final');
+    expect(streamMock).toHaveBeenCalledTimes(2);
+
+    // Call 0 is the summary call: no tools, prefix only, never the current message.
+    const summaryCall = streamMock.mock.calls[0]?.[0];
+    expect(summaryCall?.tools).toBeUndefined();
+    expect(JSON.stringify(summaryCall?.messages)).not.toContain('current question');
+
+    // Call 1 is the turn round: [system, summary(user), ...recent, page block].
+    const messages = messagesOf(1);
+    expect(messages[0]?.role).toBe('system');
+    expect(messages[1]?.role).toBe('user');
+    expect(messages[1]?.content).toContain('<conversation_summary');
+    expect(messages[1]?.content).toContain('Summary of the earlier turns.');
+    expect(messages[1]?.content).toContain(CONVERSATION_SUMMARY_CLOSE);
+    // Recent turns stay verbatim.
+    expect(messages[2]?.content).toContain('a1-');
+    expect(messages[messages.length - 1]?.role).toBe('user');
+    expect(messages[messages.length - 1]?.content).toContain('Live article text.');
+    // The recent window (4 of the 5-history messages; the current message is
+    // never summarized) + the summary + system + page block.
+    expect(messages.length).toBe(2 + 4 + 1);
+  });
+
+  it('UNDER_THRESHOLD: skips the summary call when history fits the budget', async () => {
+    streamMock.mockResolvedValueOnce({ toolCalls: [] });
+    await runAgentTurn(makeOptions());
+
+    expect(streamMock).toHaveBeenCalledTimes(1);
+    expect(streamMock.mock.calls[0]?.[0].tools).toBeDefined();
+  });
+
+  it('E02-REQ-04: truncates the fresh page block to budget.pageTokens inside the wrapper', async () => {
+    streamMock.mockResolvedValueOnce({ toolCalls: [] });
+    const bigPage: PageExtraction = { ...page, text: 'p'.repeat(300) };
+    const tight: AppSettings = {
+      ...settings,
+      budget: { ...settings.budget, pageTokens: 10 }, // 40 chars
+    };
+
+    await runAgentTurn(makeOptions({ settings: tight, extractPage: () => Promise.resolve(bigPage) }));
+
+    const pageBlock = messagesOf(0)[2]?.content ?? '';
+    expect(pageBlock).toContain('p'.repeat(40));
+    expect(pageBlock).not.toContain('p'.repeat(41));
+    expect(pageBlock).toContain('[Truncated: page text exceeds the 10-token budget');
+    expect(pageBlock.trim().endsWith(PAGE_DATA_CLOSE)).toBe(true);
   });
 });

@@ -17,9 +17,16 @@
 19. **Vision-support detection** — story 3.3 assumes a per-model vision flag in preset data (no
     runtime probe); confirm at build whether provider model lists expose capability, else keep the
     manual flag. Owner: epic-browser-actions build.
-20. **Budget defaults to confirm** — max 10 tool calls/turn, 2 malformed-tool-call retries, page
-    budget 6–8k tokens, summary threshold 60–70% (spine Assumptions). All configurable settings;
-    sanity-check values during story 2.2. Owner: epic-page-reading build.
+20. **Budget defaults to confirm** — **RESOLVED 2026-12-09 (story 2.2):** all defaults sanity-checked
+    and made settings-driven. Max tool calls/turn: default 10 (`budget.maxToolCalls`; cap hit completes
+    the turn with a visible partial-results report). Page budget: default 8000 tokens
+    (`budget.pageTokens`, top of the 6–8k range; ≈4 chars/token estimate). Summary threshold:
+    implemented as an **absolute estimated-token count**, default 6000 (`budget.summaryThreshold`) —
+    user decision 2026-12-09; "60–70% of model context" is the guideline users apply when tuning it
+    per model (the app never learns a model's window size). The **malformed-tool-call retry limit
+    (2) was NOT implemented** — pre-existing gap, malformed dispatches remain bounded by
+    `budget.maxToolCalls`; recorded in `deferred-work.md`, owner: a future story owning tool-failure
+    semantics (or epic 3). Owner: done.
 21. **Stack version pins** — **RESOLVED 2026-12-09** (story 1.1 + 1.2): WXT 0.21.5, React 19.3.1,
     TypeScript 5.9.3, Vitest 5.1.2 recorded in the arch spine §Stack + deferred-decisions table;
     Dexie 4.4.7 + fake-indexeddb 6.2.9 pinned at story 1.2. Owner: done.

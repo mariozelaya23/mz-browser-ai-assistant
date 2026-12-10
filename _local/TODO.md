@@ -21,7 +21,7 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
 | 1 | Bootstrap | git init; BMad V7 skills (core-tools + method) installed; `bmad setup`; `_local/` docs; first commit | Repo initialized, BMad setup `current: true`, docs committed | **done** (2026-12-09) |
 | 2 | BMad planning | `bmad-project-context` (AGENTS.md, deferred from Phase 1); initiative spec, architecture doc, epic/story tickets in `_bmad-output/` | User reviews and approves planning artifacts | **done** (2026-12-09 — artifacts committed; exit = user approval, next conversation) |
 | 3 | Scaffold | WXT + React + TypeScript extension project; deps (dexie); side panel + background + content script entrypoints skeleton — folds into story 1.1 (`epic-chat-core`) | `npm run dev` builds; extension loads unpacked in Chrome | **done** (2026-12-09 — story 1.1 built, verified, and hitl-confirmed: a real OpenCode Go key streamed a reply in Chrome; Dexie deferred to story 1.2) |
-| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 7 stories (chat core → page reading → browser actions); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; next story 2.2) |
+| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 7 stories (chat core → page reading → browser actions); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; next story 3.1, epic 3) |
 | 5 | Verify & document | typecheck, tests, lint; manual test checklist; usage docs; Firefox load check | Clean build + checklist passed; docs updated | pending |
 
 ## Notes
@@ -67,4 +67,19 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   field robustness — settled by the hitl `get_page` probe, FOLLOWUP #4(b)), 1 false. Hitl PASSED
   2026-12-09: live page summary (arbeitnow.nl listing), same-conversation navigate follow-up
   freshness, and the `chrome://newtab` unavailable path all verified live; optional `get_page` probe
-  skipped at user discretion. Next: story 2.2 (context budget).
+   skipped at user discretion. Next: story 2.2 (context budget).
+- Phase 4 / story 2.2 (2026-12-09): built via `bmad-build` — settings-driven context budgets:
+  `budget.pageTokens` (8000) truncates page text inside the `<page_data>` wrapper (and `get_page`
+  results) at ≈4 chars/token with a visible marker; `budget.summaryThreshold` (6000, absolute
+  estimated tokens per user decision) rolls older history into one labeled `<conversation_summary>`
+  message via a provider call, keeping the 8 most recent messages verbatim, with a drop-oldest
+  fallback if the summary call fails; `budget.maxToolCalls` (10) replaces the hardcoded cap — a cap
+  hit completes the turn with a visible partial-results report instead of an error. Content-script
+  valve raised 20k → 40k chars so the budget is the effective control; three budget number inputs
+  added to the settings form. New `lib/tokens.ts`, `lib/summary.ts` + tests; `wrapPageData`,
+  `ToolContext`, `runAgentTurn` extended. Verified green (typecheck, 102 Vitest tests, lint, build);
+  quick-lens reviewed: 8 findings → 2 patches applied (summary catch rethrows on abort; cap
+  enforcement moved to the dispatch path so an exactly-at-cap turn still gets its answer round),
+  4 false, 2 low rejected, 1 deferred (malformed-retry limit → `deferred-work.md`). Ticket hitl is
+  false — unit tests carry acceptance; the E02-REQ-05 manual demo is recommended, not required.
+  Epic-page-reading is complete; next: story 3.1 (epic 3, browser actions).

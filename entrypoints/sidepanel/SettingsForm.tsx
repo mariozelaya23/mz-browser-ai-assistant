@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { PROVIDER_PRESETS, type AppSettings, type ProviderPreset, type ProviderSettings } from '@/types';
+import {
+  BUDGET_MINIMUMS,
+  PROVIDER_PRESETS,
+  type AppSettings,
+  type ProviderPreset,
+  type ProviderSettings,
+} from '@/types';
 
 interface PresetLabel {
   id: ProviderPreset;
@@ -39,15 +45,25 @@ export default function SettingsForm({
   const [model, setModel] = useState(initial.provider.model);
   const [baseUrl, setBaseUrl] = useState(initial.provider.baseUrl);
   const [confirmEnabled, setConfirmEnabled] = useState(initial.gate.confirmEnabled);
+  const [pageTokens, setPageTokens] = useState(initial.budget.pageTokens);
+  const [summaryThreshold, setSummaryThreshold] = useState(initial.budget.summaryThreshold);
+  const [maxToolCalls, setMaxToolCalls] = useState(initial.budget.maxToolCalls);
 
   const labelFor = (id: ProviderPreset): string =>
     PRESET_LABELS.find((entry) => entry.id === id)?.label ?? id;
+
+  /** Keeps a cleared/invalid number field from submitting NaN. */
+  const parseBudget = (value: string, fallback: number): number => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     await onSave({
       provider: { preset, apiKey, model, baseUrl },
       gate: { confirmEnabled },
+      budget: { pageTokens, summaryThreshold, maxToolCalls },
     });
   };
 
@@ -144,6 +160,41 @@ export default function SettingsForm({
             onChange={(event) => setConfirmEnabled(event.target.checked)}
           />
           Confirm before browser actions
+        </label>
+
+        <label>
+          Page token budget
+          <input
+            type="number"
+            value={pageTokens}
+            min={BUDGET_MINIMUMS.pageTokens}
+            step={100}
+            onChange={(event) => setPageTokens(parseBudget(event.target.value, initial.budget.pageTokens))}
+          />
+        </label>
+
+        <label>
+          Summary threshold (tokens)
+          <input
+            type="number"
+            value={summaryThreshold}
+            min={BUDGET_MINIMUMS.summaryThreshold}
+            step={100}
+            onChange={(event) =>
+              setSummaryThreshold(parseBudget(event.target.value, initial.budget.summaryThreshold))
+            }
+          />
+        </label>
+
+        <label>
+          Max tool calls per turn
+          <input
+            type="number"
+            value={maxToolCalls}
+            min={BUDGET_MINIMUMS.maxToolCalls}
+            step={1}
+            onChange={(event) => setMaxToolCalls(parseBudget(event.target.value, initial.budget.maxToolCalls))}
+          />
         </label>
 
         {error && (

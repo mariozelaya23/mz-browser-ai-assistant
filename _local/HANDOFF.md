@@ -29,7 +29,7 @@ Mario Zelaya / mariozelaya23@gmail.com).
 
 Node v22.13.0 · npm 11.21.3 · git 2.47.1 · uv 0.7.19 · Windows (PowerShell 5.1) · Kilo CLI.
 
-## State after Phase 3 + stories 1.1–2.1 (2026-12-09)
+## State after Phase 3 + stories 1.1–2.2 (2026-12-09)
 
 Phase 1 (commit `b7f7e9d`): git init; BMad V7 installed; `bmad setup`; `_local/` docs.
 Phase 2 (commit `70ab51d`): all planning artifacts produced, validated, and **approved by the user**.
@@ -121,26 +121,52 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   follow-up after navigating away from the New Tab reflected the new page with no stale text
   (AD-5 / E02-REQ-02 live). The optional forced `get_page` round-trip probe was skipped at the
   user's discretion; FOLLOWUP #4(b) and the deferred delta-shape item in `deferred-work.md` stay open.
+- **Story 2.2 "Long conversations stay within the context budget" built (2026-12-09):** the
+  settings-driven budgets completed the context layer. New `lib/tokens.ts` (≈4 chars/token estimator)
+  and `lib/summary.ts` (rolling summary); `wrapPageData(page, pageTokens)` truncates page text and
+  `get_page` results to `budget.pageTokens` (default 8000) inside the wrapper with a visible marker
+  (E02-REQ-04); when estimated history exceeds `budget.summaryThreshold` (default 6000 — an absolute
+  estimated-token count per the 2026-12-09 user decision; "60–70% of model context" is the tuning
+  guideline) older messages roll into one labeled `<conversation_summary>` message (user role, INV-3)
+  keeping the 8 most recent verbatim, with a drop-oldest fallback on summary-call failure and an
+  abort rethrow so a panel disconnect still ends the turn (E02-REQ-05); `budget.maxToolCalls`
+  (default 10) replaced the hardcoded cap — a cap hit completes the turn with a visible
+  partial-results report instead of an error, enforced in the dispatch path so an exactly-at-cap turn
+  still gets its answer round and a truncated batch never leaves a dangling tool call (E02-REQ-07).
+  Content-script valve raised 20k → 40k chars so the budget is the effective control; three budget
+  number inputs in the settings form; budgets clamp on load (`BUDGET_MINIMUMS`). Verified green:
+  typecheck, 102 Vitest tests, lint, build (`.output/chrome-mv3`), INV-1 grep. Quick-lens review:
+  8 findings → 2 patches applied (summary catch rethrows on abort; cap enforcement moved to the
+  dispatch path), 4 false, 2 low rejected, 1 deferred (malformed-tool-call retry limit —
+  `deferred-work.md`, bounded today by `maxToolCalls`; FOLLOWUP #20 resolved). Plan status `built`
+  (`tickets/epic-page-reading/tickets/story-long-conversations-stay-within-budget-plan.md`). Ticket
+  hitl is false — unit tests carry acceptance; the E02-REQ-05 manual demo (a long conversation rolls
+  into a summary and follow-ups still answer well) is recommended, not required. Epic-page-reading
+  is complete; browser actions (epic 3) are NOT built.
 
-## Next conversation: story 2.2 (context budget)
+## Next conversation: story 3.1 (navigation, tabs, and search behind the gate)
 
-Story 2.1 is built, verified green, quick-lens reviewed, hitl-confirmed (2026-12-09), and committed;
-the optional `get_page` probe was skipped at the user's discretion (FOLLOWUP #4(b) and the deferred
-delta-shape item stay open). Build story 2.2 "Long conversations stay within the context budget"
-(`_bmad-output/initiative-browser-ai-assistant/tickets/epic-page-reading/tickets/story-long-conversations-stay-within-budget.md`)
-with `bmad-build`: page-budget truncation (E02-REQ-04), rolling summary (E02-REQ-05), and the
-configurable tool-call cap + partial-results reporting (E02-REQ-07 — make `MAX_TOOL_ROUNDS` in
-`lib/agent-loop.ts` configurable; sanity-check the FOLLOWUP #20 default values). Do NOT build browser
-actions (epic 3) yet. Follow phase rules each phase: implement → test → commit only if clean →
-update all four `_local/` docs → handoff instructions. A fresh invocation:
+Story 2.2 is built, verified green, quick-lens reviewed, and committed; epic-page-reading is complete
+(the E02-REQ-05 manual demo stays recommended-but-optional — fold a load-unpacked sanity pass into
+the start of the next session or skip it at your discretion). Build story 3.1 "Navigation, tabs, and
+search behind the confirmation gate"
+(`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-navigation-tabs-and-search-behind-the-gate.md`)
+with `bmad-build`: epic 3's first story — the confirmation gate (AD-4), the first mutating tools
+(`navigate`, `open_tab`, `list_tabs`, `switch_tab`, `web_search` with the DuckDuckGo default), and
+the registry's `mutates` flag driving real behavior. Tree note: `tickets.py next` still lists the 3.x
+stories as blocked by the epic-page-reading gate — a tree formality (the epic container carries no
+`status: done`, same as epic-chat-core did); the real dependency (story 2.1's tool-execution loop) is
+complete, and `bmad-build` accepts explicitly named tickets. Do NOT build 3.2/3.3 yet. Follow phase
+rules each phase: implement → test → commit only if clean → update all four `_local/` docs → handoff
+instructions. A fresh invocation:
 
-> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Story 2.1 (page reading + get_page tool loop)
-> is built, hitl-confirmed, and committed. Build story 2.2 "Long conversations stay within the
-> context budget"
-> (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-page-reading/tickets/story-long-conversations-stay-within-budget.md`)
-> using `bmad-build`. Do NOT build browser actions (epic 3) yet. Load-unpacked and real-key steps are
-> human (hitl). Follow phase rules: implement → test → commit only if clean → update all four `_local/`
-> docs → handoff instructions.
+> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Story 2.2 (context budget) is built,
+> verified, reviewed, and committed; epic-page-reading is complete. Build story 3.1 "Navigation,
+> tabs, and search behind the confirmation gate"
+> (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-navigation-tabs-and-search-behind-the-gate.md`)
+> using `bmad-build`. Do NOT build 3.2/3.3 yet. Load-unpacked and real-key steps are human (hitl).
+> Follow phase rules: implement → test → commit only if clean → update all four `_local/` docs →
+> handoff instructions.
 
 ## Pointers
 

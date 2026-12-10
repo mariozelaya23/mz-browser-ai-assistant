@@ -12,8 +12,8 @@ const page: PageExtraction = {
   text: 'Rendered docs text.',
 };
 
-function ctxWith(result: PageExtraction | null) {
-  return { extractPage: () => Promise.resolve(result) };
+function ctxWith(result: PageExtraction | null, pageTokens = 1_000_000) {
+  return { extractPage: () => Promise.resolve(result), pageTokens };
 }
 
 describe('TOOL_REGISTRY (AD-7)', () => {
@@ -53,6 +53,16 @@ describe('dispatchTool', () => {
     await expect(dispatchTool('get_page', '', ctxWith(page))).resolves.toBe(wrapPageData(page));
   });
 
+  it('GET_PAGE_TRUNCATION: truncates an oversized page to the context page-token budget', async () => {
+    const big: PageExtraction = { ...page, text: 'b'.repeat(300) };
+    const result = await dispatchTool('get_page', '{}', ctxWith(big, 25)); // 100 chars
+
+    expect(result).toContain('b'.repeat(100));
+    expect(result).not.toContain('b'.repeat(101));
+    expect(result).toContain('[Truncated: page text exceeds the 25-token budget');
+    expect(result).toContain(PAGE_DATA_CLOSE);
+  });
+
   it('returns the unavailable note when extraction fails', async () => {
     await expect(dispatchTool('get_page', '{}', ctxWith(null))).resolves.toBe(
       unavailablePageNote(),
@@ -60,6 +70,7 @@ describe('dispatchTool', () => {
     await expect(
       dispatchTool('get_page', '{}', {
         extractPage: () => Promise.reject(new Error('gone')),
+        pageTokens: 1_000_000,
       }),
     ).resolves.toBe(unavailablePageNote());
   });
