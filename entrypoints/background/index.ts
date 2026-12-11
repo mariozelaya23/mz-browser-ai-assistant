@@ -9,6 +9,7 @@ import { ProviderCallError, listModels } from '@/lib/client';
 import { runAgentTurn } from '@/lib/agent-loop';
 import { isBlockedPageUrl } from '@/lib/context';
 import { listConversations, loadMessages, persistTurn } from '@/lib/db';
+import { openHttpLink } from '@/lib/links';
 import { loadSettings } from '@/lib/settings';
 import { setPanelBehaviorOnActionClick } from '@/lib/platform';
 import type { ConfirmDecision, TabOperations } from '@/lib/tools';
@@ -197,6 +198,16 @@ export default defineBackground(() => {
             remember: message.approved && Boolean(message.rememberCategory),
           });
         }
+        return;
+      }
+      if (message.type === 'open_link') {
+        console.log('[background] open_link received');
+        // Not a model tool: only the user's click on a rendered Markdown link
+        // reaches here. The shared helper re-validates http(s) before the tab
+        // is created (story 1.5).
+        void openHttpLink(message.url, (url) =>
+          chrome.tabs.create({ url, active: true }),
+        );
         return;
       }
       if (message.type === 'chat_send') {

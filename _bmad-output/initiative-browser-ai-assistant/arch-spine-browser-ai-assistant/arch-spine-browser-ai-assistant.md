@@ -138,6 +138,8 @@ Deterministic background code owns every safety-critical path: confirmation-gate
 | Vitest | 5.1.2 (pinned 2026-12-09, shipped with the WXT scaffold) |
 | fake-indexeddb | 6.2.9 (dev, pinned 2026-12-09, story 1.2 — IndexedDB double for Vitest) |
 | happy-dom | 21.0.4 (dev, pinned 2026-12-10, story 3.2 — DOM double for the page-actor Vitest tests) |
+| react-markdown | 10.1.0 (pinned 2026-12-11, story 1.5 — React-element Markdown rendering; raw HTML escaped, no innerHTML) |
+| remark-gfm | 4.0.1 (pinned 2026-12-11, story 1.5 — GFM tables in assistant Markdown) |
 
 The stack is user-settled in `_local/ARCHITECTURE.md` §Stack (WXT + React + TypeScript + Dexie + Vitest; hand-rolled OpenAI-compatible client); no bake-off is needed at hobby stakes.
 

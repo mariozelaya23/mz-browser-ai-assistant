@@ -48,6 +48,8 @@ stable Manifest V3 APIs. Hard constraints accepted for MVP:
 Pinned at the story 1.1 scaffold (2026-12-09): WXT 0.21.5, React 19.3.1, TypeScript 5.9.3, Vitest 5.1.2.
 Dexie 4.4.7 pinned at story 1.2 (2026-12-09), with fake-indexeddb 6.2.9 as the Vitest IndexedDB double.
 happy-dom 21.0.4 added at story 3.2 (2026-12-10) as the dev-only DOM double for the page-actor tests.
+react-markdown 10.1.0 + remark-gfm 4.0.1 added at story 1.5 (2026-12-11) for safe assistant Markdown
+rendering (React elements, raw HTML escaped) with GFM tables.
 Exact pins are recorded in the arch spine §Stack (authoritative). The scaffold landed: `entrypoints/`
 (background, sidepanel, content), `lib/` (client, settings, platform, db), `types.ts`.
 
@@ -162,6 +164,17 @@ the post-approval tool-run line. `lib/client.ts` forwards `reasoning_content` (D
 working area disappears on `stream_end`, `stream_error`, or port disconnect. Covered by
 `lib/working-indicator.test.tsx` plus client and agent-loop tests; no new dependency.
 
+Story 1.5 (2026-12-11) renders assistant output as sanitized Markdown (E01-REQ-07, INV-3):
+`entrypoints/sidepanel/MarkdownContent.tsx` wraps `react-markdown` 10.1.0 with `remark-gfm` 4.0.1
+and builds React elements — no `dangerouslySetInnerHTML` and no `rehype-raw`, so raw HTML is
+escaped and shown as inert text (tables via GFM). Only assistant bubbles render Markdown; user
+bubbles stay plain text, and the stored message remains the raw Markdown string (AD-6 unchanged).
+Links are anchors only for http(s) targets (`lib/links.ts` `isHttpUrl`), every click is
+`preventDefault()`ed and posted as an additive `open_link` panel→background message; the background
+re-validates through `openHttpLink` and opens `chrome.tabs.create({ active: true })`, refusing
+non-http(s) targets. Markdown images render as alt text only (no remote loads). `MarkdownContent` is
+memoized so the working-indicator ticker does not re-parse completed messages.
+
 Live-test fix #30 (2026-12-11): `lib/client.ts` now serializes the loop's messages to the provider
 wire format (`toolCalls` → `tool_calls`, `toolCallId` → `tool_call_id`) and assigns a generated
 `call_<uuid>` id when a streamed tool call omits one. Live testing showed the gateway rejected every
@@ -194,8 +207,9 @@ Improvement backlog (planned 2026-12-11; refined stories 1.3–1.5 in epic-chat-
 order 1.3 → 1.4 → 1.5 before story 3.3): a panel-side send queue for messages typed during a turn
 (1.3, E01-REQ-05 — **built 2026-12-11**); a working indicator with elapsed time, activity lines, and
 optional reasoning deltas — display-only, never persisted (1.4, E01-REQ-06 — **built 2026-12-11**);
-sanitized Markdown rendering for assistant bubbles with http(s)-only link opening via the background,
-Markdown dependency pinned in §Stack at build (1.5, E01-REQ-07, INV-3).
+sanitized Markdown rendering for assistant bubbles with http(s)-only link opening via the background
+(1.5, E01-REQ-07, INV-3 — **built 2026-12-11**; `react-markdown` 10.1.0 + `remark-gfm` 4.0.1 pinned
+in §Stack). The improvement lane is complete; story 3.3 (screenshots) is the last unbuilt story.
 
 ## Context, memory, token budget
 

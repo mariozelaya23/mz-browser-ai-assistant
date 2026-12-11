@@ -21,7 +21,7 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
 | 1 | Bootstrap | git init; BMad V7 skills (core-tools + method) installed; `bmad setup`; `_local/` docs; first commit | Repo initialized, BMad setup `current: true`, docs committed | **done** (2026-12-09) |
 | 2 | BMad planning | `bmad-project-context` (AGENTS.md, deferred from Phase 1); initiative spec, architecture doc, epic/story tickets in `_bmad-output/` | User reviews and approves planning artifacts | **done** (2026-12-09 — artifacts committed; exit = user approval, next conversation) |
 | 3 | Scaffold | WXT + React + TypeScript extension project; deps (dexie); side panel + background + content script entrypoints skeleton — folds into story 1.1 (`epic-chat-core`) | `npm run dev` builds; extension loads unpacked in Chrome | **done** (2026-12-09 — story 1.1 built, verified, and hitl-confirmed: a real OpenCode Go key streamed a reply in Chrome; Dexie deferred to story 1.2) |
-| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; story 3.2 built 2026-12-10 — click/type/scroll page actions, page-actions auto-approve active; story 1.3 built 2026-12-11 — panel-side send queue; story 1.4 built 2026-12-11 — working indicator with elapsed/activity/reasoning; next: build refined story 1.5 (sanitized Markdown), then story 3.3 (screenshot), epic 3) |
+| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; story 3.2 built 2026-12-10 — click/type/scroll page actions, page-actions auto-approve active; story 1.3 built 2026-12-11 — panel-side send queue; story 1.4 built 2026-12-11 — working indicator with elapsed/activity/reasoning; story 1.5 built 2026-12-11 — sanitized Markdown rendering; next: story 3.3 (screenshot), the last epic-3 story) |
 | 5 | Verify & document | typecheck, tests, lint; manual test checklist; usage docs; Firefox load check | Clean build + checklist passed; docs updated | pending |
 
 ## Notes
@@ -209,6 +209,22 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   (`tickets/epic-chat-core/tickets/story-the-working-indicator-shows-progress-while-a-turn-runs-plan.md`).
   Ticket hitl is false; the reasoning-model live demo is optional. Next: story 1.5 (sanitized
   Markdown), then 3.3 (screenshot).
+- Phase 4 / story 1.5 (2026-12-11): built via `bmad-build` — sanitized Markdown rendering
+  (E01-REQ-07, INV-3). `react-markdown` 10.1.0 + `remark-gfm` 4.0.1 render assistant bubbles as
+  React elements (no `dangerouslySetInnerHTML`, no `rehype-raw`): headings, lists, emphasis, inline
+  and fenced code, links, and GFM tables; raw HTML is escaped as visible inert text; images render
+  as alt text. Only assistant bubbles render Markdown; user bubbles stay plain and stored content
+  remains raw Markdown (AD-6). `lib/links.ts` provides the shared `isHttpUrl` guard and
+  `openHttpLink`; only http(s) links render as anchors, clicks are `preventDefault()`ed and posted as
+  an additive `open_link` panel→background message, and the background re-validates and opens the
+  tab. `MarkdownContent` is memoized so the working-indicator ticker does not re-parse completed
+  messages. New `lib/markdown.test.tsx` (8 cases) and `lib/links.test.ts` (6 cases). Verified green:
+  typecheck, 229 Vitest tests (14 files), lint, build, INV-1 grep. Quick-lens review: 5 findings →
+  2 patches (`openHttpLink` background test, memoization), 1 low rejected, 2 false; 0 deferred. Plan
+  status `built`
+  (`tickets/epic-chat-core/tickets/story-assistant-output-renders-as-sanitized-markdown-plan.md`).
+  Ticket hitl is false; the formatted-reply/link/injection live demo is optional. Next (last story):
+  story 3.3 (vision-gated screenshots), then Phase 5.
 
 ## Backlog — user-requested improvements (2026-12-11)
 
@@ -225,4 +241,5 @@ one ordered lane — build in this order via `bmad-build`):
    (confirmation is decided by the panel's settings; the model calls tools directly and never asks
    in chat; declined-no-retry preserved); tests pin it. See Notes above and FOLLOWUP #28.
 4. **Rich-text assistant output** — render Markdown (sanitized) instead of raw text.
-   → **story 1.5** (refined 2026-12-11).
+   → **story 1.5** — **built 2026-12-11** (react-markdown + remark-gfm; raw HTML inert; http(s)-only
+   links opened by the background).

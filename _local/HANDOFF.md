@@ -252,7 +252,7 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   bubble; `connectPort()` moved inside the effect's `try` so an invalidated-context throw cannot
   crash the panel), 2 false; 0 deferred. Plan status `built`
   (`tickets/epic-chat-core/tickets/story-messages-sent-during-a-turn-queue-and-send-in-order-plan.md`).
-  Ticket hitl is false; the manual queue demo is recommended. Stories 1.5 and 3.3 are NOT built.
+  Ticket hitl is false; the manual queue demo is recommended. Story 3.3 is NOT built.
 - **Live-test fix #30: tool calls failed the second provider round (2026-12-11):** live testing (side
   panel against a real key) showed every turn that used a tool ending in
   `HTTP 400: messages[4].tool_call_id: expected a non-empty string` after the first tool executed —
@@ -297,44 +297,58 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   activity, ARIA live-region scope, teardown tests), 2 false, 0 deferred. Plan status `built`
   (`tickets/epic-chat-core/tickets/story-the-working-indicator-shows-progress-while-a-turn-runs-plan.md`).
   Ticket hitl is false; the reasoning-model live demo is optional.
+- **Story 1.5 "Assistant output renders as sanitized Markdown" built (2026-12-11):** assistant
+  bubbles now render Markdown via `react-markdown` 10.1.0 + `remark-gfm` 4.0.1 (headings, lists,
+  emphasis, inline/fenced code, links, GFM tables). The renderer builds React elements — no
+  `dangerouslySetInnerHTML`, no `rehype-raw` — so raw HTML is escaped and shown as inert text and
+  images render only as alt text. Only assistant bubbles render Markdown; user bubbles stay plain and
+  the stored content remains raw Markdown (AD-6). `lib/links.ts` provides `isHttpUrl` +
+  `openHttpLink`: only http(s) links render as anchors, clicks are `preventDefault()`ed and posted as
+  an additive `open_link` panel→background message, and the background re-validates and opens the
+  tab (non-http(s) refused). `MarkdownContent` is memoized so the working-indicator ticker no longer
+  re-parses completed messages. New `lib/markdown.test.tsx` (8 cases) + `lib/links.test.ts`
+  (6 cases). Verified green: typecheck, 229 Vitest tests (14 files), lint, build, INV-1 grep;
+  sidepanel chunk ~402 kB with the markdown pipeline. Quick-lens review: 5 findings → 2 patches
+  (`openHttpLink` background test, memoization), 1 low rejected, 2 false, 0 deferred. Plan status
+  `built`
+  (`tickets/epic-chat-core/tickets/story-assistant-output-renders-as-sanitized-markdown-plan.md`).
+  Ticket hitl is false; the formatted-reply/link/injection live demo is optional.
 
-## Next conversation: build story 1.5, then story 3.3
+## Next conversation: build story 3.3, then Phase 5
 
-Story 1.4 (working indicator) is built, verified green, reviewed, and committed (2026-12-11); it
-landed the panel working-state layer that 1.5 builds on. The remaining improvement-lane story is 1.5,
-then story 3.3. The extension is public as MZ browser AI Assistant.
+Story 1.5 (sanitized Markdown) is built, verified green, reviewed, and committed (2026-12-11); the
+improvement lane (1.3 → 1.4 → 1.5) is complete. The only remaining story is 3.3, then Phase 5. The
+extension is public as MZ browser AI Assistant.
 
-Build order (one ordered lane — each story builds on the previous one's App.tsx
-send/streaming/render state):
+Build order:
 
-1. **Story 1.5 "Assistant output renders as sanitized Markdown"** — `bmad-build` ref `1.5` (file
-   `_bmad-output/initiative-browser-ai-assistant/tickets/epic-chat-core/tickets/story-assistant-output-renders-as-sanitized-markdown.md`).
-   Binds INV-3: model output can be page-influenced, so sanitize strictly and never inject raw HTML;
-   assistant bubbles only; links open http(s)-only via the background (`chrome.tabs`). Choose the
-   Markdown library in the build plan under the no-raw-HTML constraint and pin it in the arch spine
-   §Stack at build (convention from story 3.2/happy-dom). Note for the panel: assistant bubbles now
-   sit beside the `.working-indicator`; keep the indicator unchanged.
+1. **Story 3.3 "Vision-gated screenshots"** — `bmad-build` ref `3.3` (file
+   `_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-vision-gated-screenshots.md`).
+   E03-REQ-10/11: the `screenshot` tool is registered but offered only when the selected model
+   supports vision; a vision request captures the visible tab and attaches the image to the model
+   context; non-vision models never see the tool. Read-only — no gate prompt; INV-4 still applies to
+   which tabs can be captured meaningfully. Build-time open item: confirm whether provider model
+   lists expose a vision capability, else keep a per-model vision flag in settings/preset data
+   (FOLLOWUP #19). Pin any new dependency in the arch spine §Stack.
 
-Then **story 3.3 "Vision-gated screenshots"**
-(`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-vision-gated-screenshots.md`)
-— the last unbuilt epic-3 story — then Phase 5 (verify & document). Each story is its own
-`bmad-build` run with its own plan checkpoint; unit tests carry acceptance (these tickets have hitl
-false). Load-unpacked and real-key steps are human; the optional manual demos (FOLLOWUP #22/#24/#27)
-and the #28 real-key behavior check can be folded into one live session or skipped. Tree note:
-`tickets.py next` still lists 3.x as blocked by the epic-page-reading gate — a tree formality; the
-real dependencies are complete, and `bmad-build` accepts explicitly named tickets. Follow phase
-rules each phase: implement → test → commit only if clean → update all four `_local/` docs →
-handoff instructions. A fresh invocation:
+Then **Phase 5 (verify & document)**: full typecheck/tests/lint/build, the manual demo checklist
+covering OKR-1..3 plus blocked-URL/decline paths and the optional 1.3/1.4/1.5 demos, usage docs, and
+a Firefox load check. Story 3.3 is its own `bmad-build` run with a plan checkpoint; unit tests carry
+acceptance (ticket hitl false). Load-unpacked and real-key steps are human; the optional manual demos
+(FOLLOWUP #22/#24/#27, story 1.5 formatted reply) and the #28 real-key behavior check can be folded
+into one live session or skipped. Tree note: `tickets.py next` still lists 3.x as blocked by the
+epic-page-reading gate — a tree formality; the real dependencies are complete, and `bmad-build`
+accepts explicitly named tickets. Follow phase rules each phase: implement → test → commit only if
+clean → update all four `_local/` docs → handoff instructions. A fresh invocation:
 
-> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 1.1/1.2/1.3/1.4, 2.1/2.2, and
+> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 1.1/1.2/1.3/1.4/1.5, 2.1/2.2, and
 > 3.1/3.2/3.4 are built and committed; the keepalive fix, improvement fix #28, and live-test fixes #30
 > (tool-call wire format), #31 (read opened tabs), #32 (read after open + answer at the cap) and #33
 > (raised tool-call cap) are in; the extension is public as MZ browser AI Assistant.
-> Build the remaining improvement-lane story via `bmad-build` — 1.5 (sanitized Markdown rendering) —
-> then story 3.3 (vision-gated screenshots), unless the user directs otherwise. Load-unpacked and
-> real-key steps are human (hitl); optional manual demos can be folded in or skipped. Follow phase
-> rules: implement → test → commit only if clean → update all four `_local/` docs → handoff
-> instructions.
+> Build story 3.3 (vision-gated screenshots) via `bmad-build` — the last unbuilt story — then run
+> Phase 5 (verify & document), unless the user directs otherwise. Load-unpacked and real-key steps
+> are human (hitl); optional manual demos can be folded in or skipped. Follow phase rules:
+> implement → test → commit only if clean → update all four `_local/` docs → handoff instructions.
 
 ## Pointers
 

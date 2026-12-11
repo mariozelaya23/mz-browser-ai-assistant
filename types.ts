@@ -205,6 +205,16 @@ export type PanelToBackground =
        */
       type: 'keepalive';
       sessionId: string;
+    }
+  | {
+      /**
+       * Panel request to open one http(s) link the user clicked in rendered
+       * assistant Markdown (story 1.5, E01-REQ-07). The background re-validates
+       * the target before `chrome.tabs.create`; invalid targets are ignored.
+       */
+      type: 'open_link';
+      sessionId: string;
+      url: string;
     };
 
 /** Background -> panel messages over the same port. */

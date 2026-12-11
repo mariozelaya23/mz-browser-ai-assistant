@@ -15,6 +15,7 @@ import type {
   ProviderSettings,
 } from '@/types';
 import { ACTION_CATEGORY_LABELS } from '@/types';
+import MarkdownContent from './MarkdownContent';
 import SettingsForm from './SettingsForm';
 
 type View = 'chat' | 'settings';
@@ -172,6 +173,21 @@ export default function App() {
         step: 'connect',
         message: 'Could not reach the assistant. Check the extension and try again.',
       });
+    }
+  }, []);
+
+  // Opens one http(s) link clicked in rendered assistant Markdown (story 1.5,
+  // E01-REQ-07): one additive panel→background message; the background
+  // re-validates and opens the new tab. A dead port just swallows the click.
+  const openLink = useCallback((url: string) => {
+    const port = portRef.current ?? connectPortRef.current?.();
+    if (!port) {
+      return;
+    }
+    try {
+      port.postMessage({ type: 'open_link', sessionId: sessionIdRef.current, url });
+    } catch {
+      // Dead port: the click does nothing; the next interaction reconnects.
     }
   }, []);
 
@@ -674,7 +690,17 @@ export default function App() {
         {messages.map((message, index) => (
           <div key={index} className={`bubble ${message.role}`}>
             <div className="bubble-role">{message.role === 'user' ? 'You' : 'Assistant'}</div>
-            <div className="bubble-content">{message.content}</div>
+            {message.role === 'assistant' ? (
+              // Assistant bubbles render sanitized Markdown (story 1.5): the
+              // element tree escapes raw HTML, so page-influenced output can
+              // never inject markup (INV-3). The stored content stays raw.
+              <div className="bubble-content">
+                <MarkdownContent content={message.content} onOpenLink={openLink} />
+              </div>
+            ) : (
+              // User bubbles stay plain text, rendered exactly as typed.
+              <div className="bubble-content">{message.content}</div>
+            )}
           </div>
         ))}
         {streaming && (

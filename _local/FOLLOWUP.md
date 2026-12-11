@@ -138,11 +138,19 @@
     `lib/context.test.ts` pins the wording. The real-key behavior check stays an optional hitl probe
     (fold into the next live demo). Plan:
     `_bmad-output/initiative-browser-ai-assistant/plan-28-act-instead-of-asking.md` (built).
-29. **Render assistant output as rich text** — assistant messages render raw Markdown. Render it
-    (headings, lists, emphasis, inline code, fenced code blocks, links, tables) with sanitized HTML:
-    model output can be page-influenced (AD-3/INV-3), so sanitize strictly and never inject raw
-    HTML; open links via `chrome.tabs`. Owner: next UI story. **TICKETED 2026-12-11:** refined story
-    1.5 (epic-chat-core), binding INV-3.
+29. **Render assistant output as rich text** — **RESOLVED 2026-12-11 (story 1.5):** assistant bubbles
+    now render sanitized Markdown via `react-markdown` 10.1.0 + `remark-gfm` 4.0.1 — headings,
+    lists, emphasis, inline/fenced code, links, and GFM tables. The renderer builds React elements
+    with no `dangerouslySetInnerHTML`/`innerHTML` and no `rehype-raw`, so raw HTML is escaped and
+    shown as inert text; images render as alt text only. Only assistant bubbles render Markdown;
+    user bubbles stay plain and the stored content stays the raw Markdown string (AD-6). Links are
+    anchors only for http(s) targets (`lib/links.ts`): clicks are `preventDefault()`ed and posted as
+    an additive `open_link` panel→background message; the background re-validates through
+    `openHttpLink` and opens the tab, refusing non-http(s) targets. `MarkdownContent` is memoized so
+    the working-indicator ticker does not re-parse completed messages. Covered by
+    `lib/markdown.test.tsx` and `lib/links.test.ts`. Plan:
+    `_bmad-output/initiative-browser-ai-assistant/tickets/epic-chat-core/tickets/story-assistant-output-renders-as-sanitized-markdown-plan.md`
+    (built). The formatted-reply/link/injection live demo stays optional.
 31. **Assistant stopped after opening tabs** — **RESOLVED 2026-12-11:** a live research-style request
     burned all 10 tool calls on repeated `web_search`/`open_tab` and ended on the partial cap without
     an answer. The opened tab is already active (`chrome.tabs.create({ active: true })`) and
