@@ -114,13 +114,16 @@
     `reasoning_content` deltas vary by model — confirm at build), and the current activity (tool
     call, page read, waiting for confirmation). Fallback when no reasoning stream exists: animated
     status + elapsed time + tool-activity lines.
-28. **Assistant asks "proceed?" instead of acting** — the model ends turns with "What I'd do
-    next … shall I proceed?" and the user must type "proceed", even with all three auto-approve
-    categories checked. Root cause: the system prompt says mutating actions need the user's
-    confirmation, so the model asks in chat instead of calling the tool — the background gate (or
-    auto-approve) is the real confirmation point. Fix direction: the prompt states that confirmation
-    is handled by the panel automatically and the model should call tools directly, never ask for
-    permission in chat; verify with a real-key demo. Owner: small prompt fix (`lib/context.ts`).
+28. **Assistant asks "proceed?" instead of acting** — **RESOLVED 2026-12-11 (prompt fix):** the
+    model ended turns with "What I'd do next … shall I proceed?" because the system prompt said
+    mutating actions need the user's confirmation, so it asked in chat instead of calling the tool —
+    the background gate (or auto-approve) is the real confirmation point. Fix landed in
+    `lib/context.ts`: the prompt now states that whether an action needs confirmation is decided by
+    the panel's settings, not by the model; the model calls tools directly when the user asks for an
+    action and never asks for permission in chat; the declined-no-retry rule is preserved.
+    `lib/context.test.ts` pins the wording. The real-key behavior check stays an optional hitl probe
+    (fold into the next live demo). Plan:
+    `_bmad-output/initiative-browser-ai-assistant/plan-28-act-instead-of-asking.md` (built).
 29. **Render assistant output as rich text** — assistant messages render raw Markdown. Render it
     (headings, lists, emphasis, inline code, fenced code blocks, links, tables) with sanitized HTML:
     model output can be page-influenced (AD-3/INV-3), so sanitize strictly and never inject raw

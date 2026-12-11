@@ -164,6 +164,10 @@ per-category auto-approve (3.4), `click`/`type`/`scroll` (3.2); `screenshot` (3.
   decides. Decline is recorded and fed back to the model.
 - Per-category auto-approve (2026-12-10): navigation & tabs, web search, page actions; default off;
   a standing user confirmation that skips prompts only for approved categories (INV-2 still holds).
+- Act-don't-ask prompt rule (2026-12-11, FOLLOWUP #28): the system prompt tells the model that
+  whether an action needs confirmation is decided by the panel's settings, not by the model — it
+  calls tools directly when the user asks for an action and never asks "shall I proceed?" in chat;
+  a declined action is not retried.
 - Page actions (click/type/scroll, story 3.2, 2026-12-10): the content-script actor resolves
   text-described targets (visible text, labels, placeholders) and dispatches synthetic events; gated
   under the `page-actions` category; blocked pages are refused before any content-script message;

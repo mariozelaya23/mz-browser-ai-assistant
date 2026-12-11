@@ -21,7 +21,7 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
 | 1 | Bootstrap | git init; BMad V7 skills (core-tools + method) installed; `bmad setup`; `_local/` docs; first commit | Repo initialized, BMad setup `current: true`, docs committed | **done** (2026-12-09) |
 | 2 | BMad planning | `bmad-project-context` (AGENTS.md, deferred from Phase 1); initiative spec, architecture doc, epic/story tickets in `_bmad-output/` | User reviews and approves planning artifacts | **done** (2026-12-09 — artifacts committed; exit = user approval, next conversation) |
 | 3 | Scaffold | WXT + React + TypeScript extension project; deps (dexie); side panel + background + content script entrypoints skeleton — folds into story 1.1 (`epic-chat-core`) | `npm run dev` builds; extension loads unpacked in Chrome | **done** (2026-12-09 — story 1.1 built, verified, and hitl-confirmed: a real OpenCode Go key streamed a reply in Chrome; Dexie deferred to story 1.2) |
-| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; story 3.2 built 2026-12-10 — click/type/scroll page actions, page-actions auto-approve active; next: improvement backlog (#26–29), then story 3.3 (screenshot), epic 3) |
+| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; story 3.2 built 2026-12-10 — click/type/scroll page actions, page-actions auto-approve active; next: improvement backlog — #28 done 2026-12-11, remaining #26/#27/#29, then story 3.3 (screenshot), epic 3) |
 | 5 | Verify & document | typecheck, tests, lint; manual test checklist; usage docs; Firefox load check | Clean build + checklist passed; docs updated | pending |
 
 ## Notes
@@ -136,6 +136,15 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   `built` (`tickets/epic-browser-actions/tickets/story-click-type-and-scroll-on-the-page-plan.md`).
   Ticket hitl is false — unit tests carry acceptance; the manual demo (FOLLOWUP #24) is recommended.
   Next: story 3.3 (screenshot) — user deferred it on 2026-12-10 until after 3.2.
+- Improvement fix #28 (2026-12-11): the system prompt in `lib/context.ts` said mutating actions need
+  the user's confirmation, so the model asked "shall I proceed?" in chat instead of calling tools —
+  even with auto-approve on. The prompt now states that confirmation is decided by the panel's
+  settings (gate prompt / auto-approve), the model calls tools directly when the user asks for an
+  action, and never asks for permission in chat; declined-no-retry preserved. Context tests pin the
+  wording. Verified green: typecheck, 190 Vitest tests, lint, build. Plan status `built`
+  (`_bmad-output/initiative-browser-ai-assistant/plan-28-act-instead-of-asking.md`); quick-lens
+  review: 3 findings → 2 patched (gate-off wording, docs-before-commit), 0 deferred. Real-key
+  behavior check is an optional hitl probe.
 - Post-3.2 fix (2026-12-11): mid-stream "Connection to the assistant was lost" banner. Root cause:
   Chrome recycles the MV3 worker after ~30s without events, and quiet turn gaps exceeded that — the
   rolling-summary provider pass forwards no panel traffic, and slow first tokens, tool rounds, and
@@ -153,6 +162,7 @@ story 3.3 on 2026-12-11:
 1. **Queued messages** — send while a turn is streaming; dispatch queued messages in order.
 2. **Richer working indicator** — reasoning/thinking visibility, elapsed time, and tool activity
    (Cline/Kilo-style) instead of the static "…" bubble.
-3. **Act instead of asking "proceed"** — the model should call tools directly (the gate or
-   auto-approve handles confirmation); prompt fix in `lib/context.ts`.
+3. **Act instead of asking "proceed"** — **done 2026-12-11**: prompt fix in `lib/context.ts`
+   (confirmation is decided by the panel's settings; the model calls tools directly and never asks
+   in chat; declined-no-retry preserved); tests pin it. See Notes above and FOLLOWUP #28.
 4. **Rich-text assistant output** — render Markdown (sanitized) instead of raw text.

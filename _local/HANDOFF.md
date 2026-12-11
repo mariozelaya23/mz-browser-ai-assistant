@@ -218,44 +218,56 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   categories checked (prompt fix in `lib/context.ts`); and Markdown-rich rendering of assistant
   output. Details in `FOLLOWUP.md` #26–29 and `TODO.md` "Backlog"; schedule after story 3.3 /
   Phase 5 per the user.
+- **Improvement fix #28 "Act instead of asking 'proceed'" built (2026-12-11):** the system prompt
+  told the model that mutating actions need the user's confirmation, so it asked "shall I proceed?"
+  in chat instead of calling tools — even with auto-approve on. `lib/context.ts` now states that
+  whether an action needs confirmation is decided by the panel's settings, not by the model: call
+  the tool directly when the user asks for an action, never ask for permission in chat; the
+  declined-no-retry rule is preserved. `lib/context.test.ts` pins the wording. Verified green:
+  typecheck, 190 Vitest tests, lint, build. Quick-lens review: 3 findings → 2 patched (gate-off
+  wording rephrased config-independently; docs-before-commit), 0 deferred. Plan status `built`
+  (`_bmad-output/initiative-browser-ai-assistant/plan-28-act-instead-of-asking.md`). Real-key
+  behavior check is an optional hitl probe (fold into the next live demo).
 
-## Next conversation: the improvement backlog (FOLLOWUP #26–29) — story 3.3 after
+## Next conversation: the remaining improvement backlog (#26/#27/#29) — story 3.3 after
 
 Stories 3.1, 3.2, and 3.4 are built, verified green, reviewed, and committed; the post-3.2 keepalive
-fix is in; the public repo is synced. On 2026-12-11 the user queued four improvements from live use
-and chose to work on them next (details in `FOLLOWUP.md` #26–29 and `TODO.md` "Backlog"):
+fix is in; the public repo is synced; improvement fix #28 (act instead of asking "proceed") is built
+and committed 2026-12-11. On 2026-12-11 the user queued four improvements from live use and chose to
+work on them next (details in `FOLLOWUP.md` #26–29 and `TODO.md` "Backlog"):
 
 1. Queued messages — send while a turn streams; dispatch in order (#26).
 2. Richer working indicator — reasoning/thinking visibility, elapsed time, and tool activity instead
    of the static "…" bubble (#27).
-3. Act instead of asking "proceed" — small prompt fix in `lib/context.ts` (#28).
+3. ~~Act instead of asking "proceed"~~ — **done 2026-12-11** (prompt fix in `lib/context.ts`; see
+   the state entry above).
 4. Rich-text assistant output — sanitized Markdown rendering (#29).
 
-Recommended flow: (a) fix #28 first with `bmad-build` (freeform intent; small prompt change, a
-context-test update, verify, commit); (b) plan the three UI items into stories via BMad planning
-(Sofia turns `FOLLOWUP.md` #26/#27/#29 into tickets in the tree, or `bmad-build` freeform per item
-if the user prefers), then build them one at a time. Keep INV-3/AD-3 in mind for #29 — model output
-can be page-influenced, so sanitize strictly and never inject raw HTML. Story 3.3 "Vision-gated
+Recommended flow: plan the three remaining UI items into stories via BMad planning (Sofia turns
+`FOLLOWUP.md` #26/#27/#29 into tickets in the tree, or `bmad-build` freeform per item if the user
+prefers), then build them one at a time. Keep INV-3/AD-3 in mind for #29 — model output can be
+page-influenced, so sanitize strictly and never inject raw HTML. Story 3.3 "Vision-gated
 screenshots"
 (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-vision-gated-screenshots.md`)
 remains the last unbuilt epic-3 story — build it after the improvements or when the user directs,
 then Phase 5 (verify & document). The optional story 3.1/3.2/3.4 manual demos (FOLLOWUP #22/#24:
 gate-confirmed search, decline, `chrome://` refusal, tab overview, auto-approve, gated
-click/type/scroll) can be folded in or skipped. Tree note: `tickets.py next` still lists 3.x as
-blocked by the epic-page-reading gate — a tree formality; the real dependencies are complete, and
-`bmad-build` accepts explicitly named tickets. Follow phase rules each phase: implement → test →
-commit only if clean → update all four `_local/` docs → handoff instructions. A fresh invocation:
+click/type/scroll) can be folded in or skipped; the #28 real-key behavior check is likewise an
+optional probe for the next live demo. Tree note: `tickets.py next` still lists 3.x as blocked by
+the epic-page-reading gate — a tree formality; the real dependencies are complete, and `bmad-build`
+accepts explicitly named tickets. Follow phase rules each phase: implement → test → commit only if
+clean → update all four `_local/` docs → handoff instructions. A fresh invocation:
 
 > Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 3.1 (gate + navigation/tabs/search),
 > 3.2 (click/type/scroll page actions), and 3.4 (per-category auto-approve) are built, verified,
-> reviewed, and committed; the post-3.2 keepalive fix is in; the extension is public as MZ browser
-> AI Assistant. Work the improvement backlog next (FOLLOWUP #26–29; TODO Backlog): fix #28 (act
-> instead of asking "proceed" — prompt fix) via `bmad-build` first, then plan the three UI items
-> (queued messages, richer working indicator, sanitized Markdown rendering) into stories and build
-> them in sequence. Story 3.3 (vision-gated screenshots) comes after, unless the user directs
-> otherwise. Load-unpacked and real-key steps are human (hitl); optional manual demos can be folded
-> in or skipped. Follow phase rules: implement → test → commit only if clean → update all four
-> `_local/` docs → handoff instructions.
+> reviewed, and committed; the post-3.2 keepalive fix is in; improvement fix #28 (act instead of
+> asking "proceed") is done; the extension is public as MZ browser AI Assistant. Plan the three
+> remaining UI improvements (FOLLOWUP #26/#27/#29; TODO Backlog: queued messages, richer working
+> indicator, sanitized Markdown rendering) into stories and build them in sequence. Story 3.3
+> (vision-gated screenshots) comes after, unless the user directs otherwise. Load-unpacked and
+> real-key steps are human (hitl); optional manual demos can be folded in or skipped. Follow phase
+> rules: implement → test → commit only if clean → update all four `_local/` docs → handoff
+> instructions.
 
 ## Pointers
 

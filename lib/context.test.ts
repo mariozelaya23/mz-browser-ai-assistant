@@ -107,6 +107,13 @@ describe('buildTurnContext (INV-3 / DATA_WRAPPER)', () => {
     expect(SYSTEM_PROMPT).toContain('visible page text, labels, and placeholders');
   });
 
+  it('states that confirmation belongs to the panel, never to chat (FOLLOWUP #28)', () => {
+    expect(SYSTEM_PROMPT).toContain("decided by the panel's settings, not by you");
+    expect(SYSTEM_PROMPT).toContain('call the tool directly whenever the user asks for an action');
+    expect(SYSTEM_PROMPT).toContain('never ask for permission in chat');
+    expect(SYSTEM_PROMPT).toContain('do not retry it');
+  });
+
   it('appends the page block as a trailing user message after the history', () => {
     const context = buildTurnContext(history, wrapPageData(page));
     expect(context).toHaveLength(3);
