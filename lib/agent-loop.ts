@@ -40,9 +40,9 @@ export interface AgentTurnOptions {
   }) => Promise<ConfirmDecision>;
 }
 
-/** Visible note streamed when the turn is cut at the tool-call cap (E02-REQ-07). */
+/** Trailing note streamed when the turn is cut at the tool-call cap (E02-REQ-07). */
 export function partialResultsNote(cap: number): string {
-  return `[Stopped: reached the maximum of ${cap} tool calls for this turn — the results above are partial.]`;
+  return `\n[Note: reached the maximum of ${cap} tool calls for this turn — this answer is based on the results gathered so far and may be incomplete.]`;
 }
 
 /**
@@ -88,17 +88,19 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
     }
 
     messages.push({ role: 'assistant', content: roundContent, toolCalls });
+    let capped = false;
     for (const call of toolCalls) {
       if (callsUsed >= budget.maxToolCalls) {
-        // Dispatching this call would exceed the cap (E02-REQ-07): the cap hit
-        // is a completed turn, not a failure. Stream the partial-results
-        // report over the existing channel so it is visible in the panel and
-        // persists with the assistant message, and end the turn immediately
-        // so the unanswered calls never reach a provider again.
-        const note = partialResultsNote(budget.maxToolCalls);
-        assistantText += note;
-        options.onDelta(note);
-        return assistantText;
+        // Past the cap (E02-REQ-07): still pair every requested call with a
+        // result so the message list stays valid for the final answer round.
+        capped = true;
+        messages.push({
+          role: 'tool',
+          toolCallId: call.id,
+          content:
+            'Skipped: the tool-call limit for this turn was reached before this call could run.',
+        });
+        continue;
       }
       const result = await dispatchTool(call.function.name, call.function.arguments, {
         extractPage: options.extractPage,
@@ -130,6 +132,29 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
         options.onDelta(chunk);
       }
       messages.push({ role: 'tool', toolCallId: call.id, content: result.content });
+    }
+    if (capped) {
+      // Budget spent: ask for one final answer with tools disabled so the turn
+      // completes with an answer from the results gathered so far instead of
+      // stopping on the note alone (E02-REQ-07 stays a completed turn, not an
+      // error). The note trails the answer to say it may be incomplete.
+      await streamChatCompletion({
+        preset: options.settings.provider.preset,
+        apiKey: options.settings.provider.apiKey,
+        model: options.settings.provider.model,
+        baseUrl: options.settings.provider.baseUrl,
+        sessionId: options.sessionId,
+        messages,
+        signal: options.signal,
+        onDelta: (delta) => {
+          assistantText += delta;
+          options.onDelta(delta);
+        },
+      });
+      const note = partialResultsNote(budget.maxToolCalls);
+      assistantText += note;
+      options.onDelta(note);
+      return assistantText;
     }
     // A fully dispatched batch may be followed by another streamed round: if
     // the model now answers with no further calls, the turn completes under

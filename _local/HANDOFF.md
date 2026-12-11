@@ -271,6 +271,13 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   read with `get_page`; search once; answer when you have enough). `lib/context.test.ts` pins it; 200
   tests green. A live re-test remains. Plan:
   `_bmad-output/initiative-browser-ai-assistant/plan-31-read-opened-tabs.md`.
+- **Live-test fix #32: stalled at the tool cap with no answer (2026-12-11):** a live research turn
+  showed 4 mutating actions but hit the 10-call cap — the invisible calls were `get_page` racing a
+  just-opened tab's load (extraction "unavailable" → retries) and the cap stopped on the note with no
+  answer. The background now waits for a loading active tab (settle + 15s cap) before extraction; the
+  agent loop pairs over-cap calls with "skipped" results and streams one final tools-disabled answer,
+  with the partial note trailing. 201 tests green. A live re-test remains. Plan:
+  `_bmad-output/initiative-browser-ai-assistant/plan-32-read-after-open-and-answer-at-cap.md`.
 
 ## Next conversation: build stories 1.4 → 1.5, then story 3.3
 
@@ -307,7 +314,8 @@ handoff instructions. A fresh invocation:
 
 > Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 1.1/1.2/1.3, 2.1/2.2, and 3.1/3.2/3.4
 > are built and committed; the keepalive fix, improvement fix #28, and live-test fixes #30 (tool-call
-> wire format) and #31 (read opened tabs) are in; the extension is public as MZ browser AI Assistant.
+> wire format) and #31 (read opened tabs) and #32 (read after open + answer at the cap) are in; the
+> extension is public as MZ browser AI Assistant.
 > Build the remaining improvement-lane stories in order via `bmad-build` — 1.4 (richer working
 > indicator), 1.5 (sanitized Markdown rendering) — then story 3.3 (vision-gated screenshots), unless
 > the user directs otherwise. Load-unpacked and real-key steps are human (hitl); optional manual demos

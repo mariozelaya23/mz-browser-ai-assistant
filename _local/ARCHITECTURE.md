@@ -163,6 +163,11 @@ descriptions now state the tab flow — opened/navigated pages become the active
 the results, and answers instead of re-searching to the tool cap. Prompt/description text only; see
 `plan-31-read-opened-tabs.md`.
 
+Live-test fix #32 (2026-12-11): extraction waits for a loading active tab (so `get_page` reads a tab
+the model just opened instead of returning "unavailable"), and at the tool-call cap the agent loop
+makes one final tools-disabled answer round with the partial-results note trailing — the turn now
+answers instead of stopping on the note. See `plan-32-read-after-open-and-answer-at-cap.md`.
+
 Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web_search`,
 `click`, `type`, `scroll`; optional `screenshot` (vision models only; decision in FOLLOWUP).
 Registry status: `get_page` (2.1), `navigate`/`open_tab`/`web_search`/`list_tabs`/`switch_tab` (3.1),

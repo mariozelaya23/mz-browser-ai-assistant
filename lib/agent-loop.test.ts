@@ -408,10 +408,9 @@ describe('runAgentTurn — settings-driven tool-call cap (E02-REQ-07, TOOL_CAP)'
 
     expect(text).toContain(partialResultsNote(10));
     expect(deltas[deltas.length - 1]).toBe(partialResultsNote(10));
-    // One stream round per dispatched call (10 dispatches) plus the refused
-    // round whose requested calls would exceed the cap: the note fires in its
-    // dispatch path and no call from it ever dispatches.
-    expect(streamMock).toHaveBeenCalledTimes(11);
+    // 10 dispatch rounds, the round whose calls exceed the cap (skipped), and
+    // one final tools-disabled answer round (E02-REQ-07).
+    expect(streamMock).toHaveBeenCalledTimes(12);
   });
 
   it('uses the cap from budget.maxToolCalls in the report and round count', async () => {
@@ -424,7 +423,7 @@ describe('runAgentTurn — settings-driven tool-call cap (E02-REQ-07, TOOL_CAP)'
     const text = await runAgentTurn(makeOptions({ settings: small }));
 
     expect(text).toBe(partialResultsNote(2));
-    expect(streamMock).toHaveBeenCalledTimes(3); // 2 dispatch rounds + 1 refused round
+    expect(streamMock).toHaveBeenCalledTimes(4); // 2 dispatch + 1 capped + 1 final answer
   });
 
   it('never dispatches more than the cap even when one round requests extra calls', async () => {
@@ -448,9 +447,38 @@ describe('runAgentTurn — settings-driven tool-call cap (E02-REQ-07, TOOL_CAP)'
 
     expect(text).toBe(partialResultsNote(2));
     // The turn-start fresh extraction (AD-5) plus exactly `cap` dispatches:
-    // c3 is skipped mid-batch, so no third tool result is produced.
+    // c3 is skipped mid-batch, so no third tool result is produced. One final
+    // tools-disabled answer round follows the capped round.
     expect(extractions).toBe(3);
-    expect(streamMock).toHaveBeenCalledTimes(1);
+    expect(streamMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers from gathered results in a final tools-disabled round when the cap is hit (E02-REQ-07)', async () => {
+    let round = 0;
+    streamMock.mockImplementation(async (opts: Parameters<typeof streamChatCompletion>[0]) => {
+      round += 1;
+      if (round <= 3) {
+        return { toolCalls: [toolCall(`call-${round}`)] };
+      }
+      // The final answer round must be tools-disabled.
+      expect(opts.tools).toBeUndefined();
+      opts.onDelta('Here is what I found so far.');
+      return { toolCalls: [] };
+    });
+    const small: AppSettings = {
+      ...settings,
+      budget: { ...settings.budget, maxToolCalls: 2 },
+    };
+    const deltas: string[] = [];
+
+    const text = await runAgentTurn(
+      makeOptions({ settings: small, onDelta: (d) => deltas.push(d) }),
+    );
+
+    expect(text).toContain('Here is what I found so far.');
+    expect(text).toContain(partialResultsNote(2));
+    expect(deltas.join('')).toContain('Here is what I found so far.');
+    expect(deltas[deltas.length - 1]).toBe(partialResultsNote(2));
   });
 
   it('does not emit the report when the model answers within the cap', async () => {

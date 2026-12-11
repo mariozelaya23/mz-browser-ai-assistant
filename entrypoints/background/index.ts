@@ -299,10 +299,46 @@ function toProviderError(error: unknown): ProviderError {
   };
 }
 
+/** Max wait for a freshly opened/navigated tab to finish loading before extraction. */
+const TAB_LOAD_TIMEOUT_MS = 15000;
+
+/**
+ * Waits for a tab to reach `status: 'complete'` (then a short settle so the
+ * document_idle content script is injected) so `get_page` can read a page the
+ * model just opened instead of returning "unavailable" while it is still
+ * loading and burning tool calls on retries. Resolves on timeout or when the
+ * tab disappears.
+ */
+async function waitForTabLoad(tabId: number): Promise<void> {
+  const deadline = Date.now() + TAB_LOAD_TIMEOUT_MS;
+  let waited = false;
+  for (;;) {
+    let status: string | undefined;
+    try {
+      status = (await chrome.tabs.get(tabId)).status;
+    } catch {
+      return;
+    }
+    if (status === 'complete') {
+      if (waited) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+      return;
+    }
+    waited = true;
+    if (Date.now() >= deadline) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
 /**
  * Fresh extraction of the active tab (AD-5, INV-4): resolves null for
  * browser-internal pages, missing tabs, no content-script receiver, timeouts,
- * or any other failure — the agent loop then uses the unavailable note.
+ * or any other failure — the agent loop then uses the unavailable note. A tab
+ * that is still loading (e.g. one the model just opened) is given time to load
+ * first so the content script is present.
  */
 async function extractActivePage(): Promise<PageExtraction | null> {
   try {
@@ -310,6 +346,9 @@ async function extractActivePage(): Promise<PageExtraction | null> {
     const tab = tabs[0];
     if (!tab?.id || !tab.url || isBlockedPageUrl(tab.url)) {
       return null;
+    }
+    if (tab.status === 'loading') {
+      await waitForTabLoad(tab.id);
     }
     return await requestPageExtraction(tab.id);
   } catch {

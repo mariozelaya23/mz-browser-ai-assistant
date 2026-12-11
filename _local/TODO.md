@@ -177,6 +177,11 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   clarified the `get_page`/`open_tab`/`web_search` descriptions (opened pages become the active tab →
   read with `get_page`; search once; answer when you have enough); 200 tests green; committed. A live
   re-test remains. Plan: `plan-31-read-opened-tabs.md`.
+- Live-test fix #32 (2026-12-11): a research turn stalled at the 10-call cap with no answer — invisible
+  `get_page` calls raced the just-opened tab's load, and the cap ended on the note. The background now
+  waits for a loading active tab before extraction; the agent loop streams a final tools-disabled
+  answer when the cap is hit (the partial note trails). 201 tests green; committed. A live re-test
+  remains. Plan: `plan-32-read-after-open-and-answer-at-cap.md`.
 - Post-3.2 fix (2026-12-11): mid-stream "Connection to the assistant was lost" banner. Root cause:
   Chrome recycles the MV3 worker after ~30s without events, and quiet turn gaps exceeded that — the
   rolling-summary provider pass forwards no panel traffic, and slow first tokens, tool rounds, and

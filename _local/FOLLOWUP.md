@@ -146,6 +146,14 @@
     pages become the active tab → read with `get_page`; search once; answer when you have enough).
     `lib/context.test.ts` pins it; 200 tests green. A live re-test remains. Plan:
     `_bmad-output/initiative-browser-ai-assistant/plan-31-read-opened-tabs.md`.
+32. **Assistant stalled/cut off at the tool cap** — **RESOLVED 2026-12-11:** a live research turn
+    showed only 4 mutating actions yet hit the 10-call cap, because invisible `get_page` calls were
+    racing the just-opened tab's load (extraction returned "unavailable") and the cap stopped the turn
+    on the note without an answer. Fixed: the background waits for a loading active tab to finish
+    (settle + 15s cap) before extraction; the agent loop pairs over-cap calls with "skipped" results
+    and streams one final tools-disabled answer round, with the partial-results note trailing the
+    answer. 201 tests green. A live re-test remains. Plan:
+    `_bmad-output/initiative-browser-ai-assistant/plan-32-read-after-open-and-answer-at-cap.md`.
 
 ## Deferred / out of scope for MVP
 
