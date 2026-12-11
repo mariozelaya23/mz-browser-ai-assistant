@@ -116,13 +116,18 @@
     component tests). Plan:
     `_bmad-output/initiative-browser-ai-assistant/tickets/epic-chat-core/tickets/story-messages-sent-during-a-turn-queue-and-send-in-order-plan.md`
     (built).
-27. **Richer working indicator (reasoning visibility)** — the panel shows a static "…" bubble while
-    waiting. Replace it with a working state like Cline/Kilo Code: elapsed time, streamed
-    reasoning/thinking text when the provider exposes it (OpenAI-compatible `reasoning` /
-    `reasoning_content` deltas vary by model — confirm at build),     and the current activity (tool
-    call, page read, waiting for confirmation). Fallback when no reasoning stream exists: animated
-    status + elapsed time + tool-activity lines. **TICKETED 2026-12-11:** refined story 1.4
-    (epic-chat-core); the reasoning-delta field question stays an open build-time item in that story.
+27. **Richer working indicator (reasoning visibility)** — **RESOLVED 2026-12-11 (story 1.4):** the
+    static "…" bubble is replaced by a working area with a 1s elapsed ticker, the latest activity
+    line, and streamed reasoning text. Both delta fields are supported — `reasoning_content`
+    (DeepSeek-style) takes precedence, `reasoning` (OpenRouter-style) is the fallback; absence shows
+    elapsed + activity only. Activity lines are additive `stream_activity` events emitted around the
+    summary pass, page read, tool dispatch, model rounds, the cap answer, and the confirmation wait
+    (plus a post-approval tool-run line); reasoning arrives as `stream_reasoning` and is display-only
+    — never in the assistant text, `messages`, or persistence (AD-6 unchanged), capped at 8,000
+    chars in panel state. Covered by `lib/working-indicator.test.tsx` plus client/agent-loop tests.
+    Plan:
+    `_bmad-output/initiative-browser-ai-assistant/tickets/epic-chat-core/tickets/story-the-working-indicator-shows-progress-while-a-turn-runs-plan.md`
+    (built). The reasoning-model live demo stays optional.
 28. **Assistant asks "proceed?" instead of acting** — **RESOLVED 2026-12-11 (prompt fix):** the
     model ended turns with "What I'd do next … shall I proceed?" because the system prompt said
     mutating actions need the user's confirmation, so it asked in chat instead of calling the tool —

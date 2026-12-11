@@ -72,6 +72,20 @@ function requestConfirmation(
         clearTimeout(timer);
       }
       pending.delete(confirmId);
+      // An approved tool is about to execute (story 1.4): replace the
+      // "Waiting for confirmation…" line so the indicator names the current
+      // activity while the action runs.
+      if (decision.approved) {
+        try {
+          port.postMessage({
+            type: 'stream_activity',
+            sessionId,
+            activity: `Running ${info.tool}…`,
+          });
+        } catch {
+          // Panel disconnected mid-turn: drop the activity line.
+        }
+      }
       resolve(decision);
     };
     timer = setTimeout(() => settle({ approved: false, remember: false }), CONFIRM_TIMEOUT_MS);
@@ -83,6 +97,17 @@ function requestConfirmation(
     signal.addEventListener('abort', () => settle({ approved: false, remember: false }), {
       once: true,
     });
+    // Working-indicator activity (story 1.4): the panel shows what the turn is
+    // waiting on while the prompt is open (E01-REQ-06).
+    try {
+      port.postMessage({
+        type: 'stream_activity',
+        sessionId,
+        activity: `Waiting for confirmation (${info.tool})…`,
+      });
+    } catch {
+      // Panel disconnected mid-turn: drop the activity line.
+    }
     try {
       port.postMessage({
         type: 'action_confirm',
@@ -257,6 +282,12 @@ async function handleChatSend(
       signal,
       onDelta: (delta) => {
         post({ type: 'stream_chunk', sessionId: message.sessionId, delta });
+      },
+      onActivity: (activity) => {
+        post({ type: 'stream_activity', sessionId: message.sessionId, activity });
+      },
+      onReasoning: (delta) => {
+        post({ type: 'stream_reasoning', sessionId: message.sessionId, delta });
       },
     });
     // Persist only on success (PERSIST_ON_SUCCESS): user + assistant messages in

@@ -43,6 +43,12 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [streaming, setStreaming] = useState(false);
+  // Transient working-indicator state (story 1.4, E01-REQ-06): elapsed time,
+  // current activity, and streamed reasoning. Display-only and ephemeral — it
+  // is cleared per turn and never reaches the transcript or persistence.
+  const [activity, setActivity] = useState<string | null>(null);
+  const [reasoning, setReasoning] = useState('');
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   // Transient send queue (E01-REQ-05): messages sent while a turn streams
   // park here and dispatch in order when the turn ends. Never persisted.
   const [queue, setQueue] = useState<string[]>([]);
@@ -93,6 +99,26 @@ export default function App() {
 
   useEffect(() => {
     streamingRef.current = streaming;
+  }, [streaming]);
+
+  // Elapsed-time ticker for the working indicator (E01-REQ-06): starts when a
+  // turn begins, counts whole seconds, and resets when the turn ends. Activity
+  // and reasoning are cleared here too, so every new turn starts clean.
+  useEffect(() => {
+    if (!streaming) {
+      setElapsedSeconds(0);
+      setActivity(null);
+      setReasoning('');
+      return;
+    }
+    const startedAt = Date.now();
+    setElapsedSeconds(0);
+    setActivity(null);
+    setReasoning('');
+    const timer = setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => clearInterval(timer);
   }, [streaming]);
 
   useEffect(() => {
@@ -165,6 +191,17 @@ export default function App() {
           }
           return [...prev, { role: 'assistant', content: incoming.delta }];
         });
+        break;
+      }
+      case 'stream_activity': {
+        // Working-indicator activity line (E01-REQ-06): display-only.
+        setActivity(incoming.activity);
+        break;
+      }
+      case 'stream_reasoning': {
+        // Display-only reasoning (E01-REQ-06): capped so a long reasoning turn
+        // cannot grow panel memory without bound; never persisted.
+        setReasoning((prev) => (prev + incoming.delta).slice(-8000));
         break;
       }
       case 'stream_end': {
@@ -640,10 +677,23 @@ export default function App() {
             <div className="bubble-content">{message.content}</div>
           </div>
         ))}
-        {streaming && messages[messages.length - 1]?.role !== 'assistant' && (
-          <div className="bubble assistant">
-            <div className="bubble-role">Assistant</div>
-            <div className="bubble-content">…</div>
+        {streaming && (
+          <div className="working-indicator">
+            <div className="working-row">
+              <span className="working-spinner" aria-hidden="true" />
+              <span className="working-elapsed">{`${elapsedSeconds}s`}</span>
+              {activity && (
+                <span className="working-activity" role="status" aria-live="polite">
+                  {activity}
+                </span>
+              )}
+            </div>
+            {reasoning && (
+              <div className="working-reasoning">
+                <div className="working-reasoning-label">Reasoning</div>
+                <pre>{reasoning}</pre>
+              </div>
+            )}
           </div>
         )}
         <div ref={listEndRef} />

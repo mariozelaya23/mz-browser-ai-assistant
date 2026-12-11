@@ -210,6 +210,26 @@ export type PanelToBackground =
 /** Background -> panel messages over the same port. */
 export type BackgroundToPanel =
   | { type: 'stream_chunk'; sessionId: string; delta: string }
+  | {
+      /**
+       * One human-facing working-indicator activity line (story 1.4,
+       * E01-REQ-06): tool run, page read, model round, confirmation wait.
+       * Display-only and ephemeral; never persisted.
+       */
+      type: 'stream_activity';
+      sessionId: string;
+      activity: string;
+    }
+  | {
+      /**
+       * One provider reasoning delta (story 1.4, E01-REQ-06), display-only
+       * while the turn streams; never enters the assistant message or the
+       * persistence payload.
+       */
+      type: 'stream_reasoning';
+      sessionId: string;
+      delta: string;
+    }
   | { type: 'stream_end'; sessionId: string }
   | { type: 'stream_error'; sessionId: string; error: ProviderError }
   | { type: 'models_result'; sessionId: string; models: string[] }

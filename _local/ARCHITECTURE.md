@@ -151,6 +151,17 @@ entirely in the side panel. Covered by `lib/message-queue.test.tsx` (happy-dom c
 against the real `App` with a fake chrome port, 7 cases). No new dependency (happy-dom already
 pinned at story 3.2).
 
+Story 1.4 (2026-12-11) replaced the static "…" bubble with a working indicator (E01-REQ-06): the
+panel renders a one-second elapsed ticker, the latest activity line, and streamed reasoning while a
+turn is in flight. Activity and reasoning are additive Background→panel events (`stream_activity`,
+`stream_reasoning`); the agent loop emits activity around the summary pass, page read, each tool
+dispatch, each model round, and the cap answer, while the background adds the confirmation wait and
+the post-approval tool-run line. `lib/client.ts` forwards `reasoning_content` (DeepSeek-style) or
+`reasoning` (OpenRouter-style) deltas to an optional hook; they never enter `assistantText`,
+`messages`, or persistence, and the panel caps the transient reasoning string at 8,000 chars. The
+working area disappears on `stream_end`, `stream_error`, or port disconnect. Covered by
+`lib/working-indicator.test.tsx` plus client and agent-loop tests; no new dependency.
+
 Live-test fix #30 (2026-12-11): `lib/client.ts` now serializes the loop's messages to the provider
 wire format (`toolCalls` → `tool_calls`, `toolCallId` → `tool_call_id`) and assigns a generated
 `call_<uuid>` id when a streamed tool call omits one. Live testing showed the gateway rejected every
@@ -182,9 +193,9 @@ per-category auto-approve (3.4), `click`/`type`/`scroll` (3.2); `screenshot` (3.
 Improvement backlog (planned 2026-12-11; refined stories 1.3–1.5 in epic-chat-core, built in lane
 order 1.3 → 1.4 → 1.5 before story 3.3): a panel-side send queue for messages typed during a turn
 (1.3, E01-REQ-05 — **built 2026-12-11**); a working indicator with elapsed time, activity lines, and
-optional reasoning deltas — display-only, never persisted (1.4, E01-REQ-06); sanitized Markdown
-rendering for assistant bubbles with http(s)-only link opening via the background, Markdown
-dependency pinned in §Stack at build (1.5, E01-REQ-07, INV-3).
+optional reasoning deltas — display-only, never persisted (1.4, E01-REQ-06 — **built 2026-12-11**);
+sanitized Markdown rendering for assistant bubbles with http(s)-only link opening via the background,
+Markdown dependency pinned in §Stack at build (1.5, E01-REQ-07, INV-3).
 
 ## Context, memory, token budget
 

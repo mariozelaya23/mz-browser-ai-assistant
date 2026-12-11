@@ -252,7 +252,7 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   bubble; `connectPort()` moved inside the effect's `try` so an invalidated-context throw cannot
   crash the panel), 2 false; 0 deferred. Plan status `built`
   (`tickets/epic-chat-core/tickets/story-messages-sent-during-a-turn-queue-and-send-in-order-plan.md`).
-  Ticket hitl is false; the manual queue demo is recommended. Stories 1.4/1.5 and 3.3 are NOT built.
+  Ticket hitl is false; the manual queue demo is recommended. Stories 1.5 and 3.3 are NOT built.
 - **Live-test fix #30: tool calls failed the second provider round (2026-12-11):** live testing (side
   panel against a real key) showed every turn that used a tool ending in
   `HTTP 400: messages[4].tool_call_id: expected a non-empty string` after the first tool executed —
@@ -283,49 +283,58 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   Raised the default to 100 (runaway failsafe) and added a load-time migration so a stored 10 adopts
   the new default; the field stays editable in Settings and the loop answers at the cap. 202 tests
   green. Plan: `_bmad-output/initiative-browser-ai-assistant/plan-33-raise-tool-call-cap.md`.
+- **Story 1.4 "The working indicator shows progress while a turn runs" built (2026-12-11):** the
+  static "…" bubble is gone. `lib/client.ts` forwards provider reasoning deltas
+  (`reasoning_content` DeepSeek-style or `reasoning` OpenRouter-style) to an optional display hook;
+  the agent loop emits activity lines around the summary pass, page read, each tool dispatch, each
+  model round, and the cap answer; the background adds the confirmation wait and a post-approval
+  tool-run line. The panel renders a 1s elapsed ticker, the latest activity, and streamed reasoning
+  (capped at 8,000 chars) while a turn is in flight, and clears it on `stream_end`, `stream_error`,
+  or disconnect. Reasoning never enters the assistant text, `messages`, or persistence — the AD-6
+  stored shape is unchanged. New `lib/working-indicator.test.tsx` (fake chrome port + fake timers,
+  6 cases) plus 3 client and 4 agent-loop tests. Verified green: typecheck, 215 Vitest tests
+  (12 files), lint, build, INV-1 grep. Quick-lens review: 5 findings → 3 patches (post-approval
+  activity, ARIA live-region scope, teardown tests), 2 false, 0 deferred. Plan status `built`
+  (`tickets/epic-chat-core/tickets/story-the-working-indicator-shows-progress-while-a-turn-runs-plan.md`).
+  Ticket hitl is false; the reasoning-model live demo is optional.
 
-## Next conversation: build stories 1.4 → 1.5, then story 3.3
+## Next conversation: build story 1.5, then story 3.3
 
-Story 1.3 (queued messages) is built, verified green, reviewed, and committed (2026-12-11); it landed
-the panel-side queue state machine that 1.4 and 1.5 build on. The remaining improvement-lane stories
-are 1.4 and 1.5, then story 3.3. The extension is public as MZ browser AI Assistant.
+Story 1.4 (working indicator) is built, verified green, reviewed, and committed (2026-12-11); it
+landed the panel working-state layer that 1.5 builds on. The remaining improvement-lane story is 1.5,
+then story 3.3. The extension is public as MZ browser AI Assistant.
 
 Build order (one ordered lane — each story builds on the previous one's App.tsx
 send/streaming/render state):
 
-1. **Story 1.4 "The working indicator shows progress while a turn runs"** — `bmad-build` ref `1.4`
-   (file
-   `_bmad-output/initiative-browser-ai-assistant/tickets/epic-chat-core/tickets/story-the-working-indicator-shows-progress-while-a-turn-runs.md`).
-   Reasoning is display-only, never persisted; activity events are a new additive Background→panel
-   message. Build-time open question: which reasoning delta field the configured providers stream
-   (`reasoning`, `reasoning_content`, or none — confirm at build; the fallback covers absence).
-2. **Story 1.5 "Assistant output renders as sanitized Markdown"** — `bmad-build` ref `1.5` (file
+1. **Story 1.5 "Assistant output renders as sanitized Markdown"** — `bmad-build` ref `1.5` (file
    `_bmad-output/initiative-browser-ai-assistant/tickets/epic-chat-core/tickets/story-assistant-output-renders-as-sanitized-markdown.md`).
    Binds INV-3: model output can be page-influenced, so sanitize strictly and never inject raw HTML;
    assistant bubbles only; links open http(s)-only via the background (`chrome.tabs`). Choose the
    Markdown library in the build plan under the no-raw-HTML constraint and pin it in the arch spine
-   §Stack at build (convention from story 3.2/happy-dom).
+   §Stack at build (convention from story 3.2/happy-dom). Note for the panel: assistant bubbles now
+   sit beside the `.working-indicator`; keep the indicator unchanged.
 
 Then **story 3.3 "Vision-gated screenshots"**
 (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-vision-gated-screenshots.md`)
 — the last unbuilt epic-3 story — then Phase 5 (verify & document). Each story is its own
 `bmad-build` run with its own plan checkpoint; unit tests carry acceptance (these tickets have hitl
-false). Load-unpacked and real-key steps are human; the optional manual demos (FOLLOWUP #22/#24) and
-the #28 real-key behavior check can be folded into one live session or skipped. Tree note:
+false). Load-unpacked and real-key steps are human; the optional manual demos (FOLLOWUP #22/#24/#27)
+and the #28 real-key behavior check can be folded into one live session or skipped. Tree note:
 `tickets.py next` still lists 3.x as blocked by the epic-page-reading gate — a tree formality; the
 real dependencies are complete, and `bmad-build` accepts explicitly named tickets. Follow phase
 rules each phase: implement → test → commit only if clean → update all four `_local/` docs →
 handoff instructions. A fresh invocation:
 
-> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 1.1/1.2/1.3, 2.1/2.2, and 3.1/3.2/3.4
-> are built and committed; the keepalive fix, improvement fix #28, and live-test fixes #30 (tool-call
-> wire format), #31 (read opened tabs), #32 (read after open + answer at the cap) and #33 (raised
-> tool-call cap) are in; the extension is public as MZ browser AI Assistant.
-> Build the remaining improvement-lane stories in order via `bmad-build` — 1.4 (richer working
-> indicator), 1.5 (sanitized Markdown rendering) — then story 3.3 (vision-gated screenshots), unless
-> the user directs otherwise. Load-unpacked and real-key steps are human (hitl); optional manual demos
-> can be folded in or skipped. Follow phase rules: implement → test → commit only if clean → update
-> all four `_local/` docs → handoff instructions.
+> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 1.1/1.2/1.3/1.4, 2.1/2.2, and
+> 3.1/3.2/3.4 are built and committed; the keepalive fix, improvement fix #28, and live-test fixes #30
+> (tool-call wire format), #31 (read opened tabs), #32 (read after open + answer at the cap) and #33
+> (raised tool-call cap) are in; the extension is public as MZ browser AI Assistant.
+> Build the remaining improvement-lane story via `bmad-build` — 1.5 (sanitized Markdown rendering) —
+> then story 3.3 (vision-gated screenshots), unless the user directs otherwise. Load-unpacked and
+> real-key steps are human (hitl); optional manual demos can be folded in or skipped. Follow phase
+> rules: implement → test → commit only if clean → update all four `_local/` docs → handoff
+> instructions.
 
 ## Pointers
 

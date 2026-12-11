@@ -120,6 +120,82 @@ button.ghost {
   opacity: 0.8;
 }
 
+.working-indicator {
+  align-self: flex-start;
+  max-width: 85%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px dashed #c9c9cf;
+  border-radius: 10px;
+  background: #fbfbfd;
+  color: #4a4a50;
+  font-size: 13px;
+}
+
+.working-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.working-spinner {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #3b5bdb;
+  flex-shrink: 0;
+  animation: working-pulse 1s ease-in-out infinite;
+}
+
+.working-elapsed {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #2a3f8f;
+  flex-shrink: 0;
+}
+
+.working-activity {
+  overflow-wrap: anywhere;
+}
+
+.working-reasoning {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+  border-top: 1px solid #e2e2e7;
+}
+
+.working-reasoning-label {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.65;
+}
+
+.working-reasoning pre {
+  margin: 0;
+  max-height: 140px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  color: #6c6c70;
+}
+
+@keyframes working-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .composer {
   display: flex;
   gap: 8px;

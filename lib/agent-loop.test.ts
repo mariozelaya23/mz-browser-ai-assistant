@@ -638,3 +638,74 @@ describe('runAgentTurn — page action tools (story 3.2)', () => {
     expect(text).toContain('final');
   });
 });
+
+describe('runAgentTurn — working indicator events (story 1.4, E01-REQ-06)', () => {
+  it('ACTIVITY: emits summary, page-read, and model-round activity lines', async () => {
+    streamMock.mockResolvedValueOnce({ toolCalls: [] });
+    const activities: string[] = [];
+
+    await runAgentTurn(makeOptions({ onActivity: (line) => activities.push(line) }));
+
+    expect(activities).toEqual([
+      'Summarizing the conversation…',
+      'Reading the page…',
+      'Waiting for the model…',
+    ]);
+  });
+
+  it('ACTIVITY_TOOL: names each dispatched tool and the next model round', async () => {
+    streamMock
+      .mockResolvedValueOnce({ toolCalls: [toolCall('call-1', 'get_page')] })
+      .mockResolvedValueOnce({ toolCalls: [] });
+    const activities: string[] = [];
+
+    await runAgentTurn(makeOptions({ onActivity: (line) => activities.push(line) }));
+
+    expect(activities).toContain('Running get_page…');
+    expect(activities.filter((line) => line === 'Waiting for the model…')).toHaveLength(2);
+  });
+
+  it('REASONING_STREAM + EPHEMERAL: forwards reasoning but never adds it to the answer text', async () => {
+    streamMock.mockImplementationOnce(
+      async (options: Parameters<typeof streamChatCompletion>[0]) => {
+        options.onReasoning?.('internal thinking');
+        options.onDelta('visible answer');
+        return { toolCalls: [] };
+      },
+    );
+    const reasoning: string[] = [];
+    const deltas: string[] = [];
+
+    const text = await runAgentTurn(
+      makeOptions({
+        onReasoning: (delta) => reasoning.push(delta),
+        onDelta: (delta) => deltas.push(delta),
+      }),
+    );
+
+    expect(reasoning).toEqual(['internal thinking']);
+    expect(deltas).toEqual(['visible answer']);
+    expect(text).toBe('visible answer');
+    expect(text).not.toContain('internal thinking');
+    expect(JSON.stringify(messagesOf(0))).not.toContain('internal thinking');
+    // The hook is wired into the provider stream options.
+    expect(streamMock.mock.calls[0]?.[0].onReasoning).toBeTypeOf('function');
+  });
+
+  it('FALLBACK: a provider without reasoning still yields content and no reasoning hook calls', async () => {
+    streamMock.mockImplementationOnce(
+      async (options: Parameters<typeof streamChatCompletion>[0]) => {
+        options.onDelta('plain answer');
+        return { toolCalls: [] };
+      },
+    );
+    const reasoning: string[] = [];
+
+    const text = await runAgentTurn(
+      makeOptions({ onReasoning: (delta) => reasoning.push(delta) }),
+    );
+
+    expect(text).toBe('plain answer');
+    expect(reasoning).toEqual([]);
+  });
+});

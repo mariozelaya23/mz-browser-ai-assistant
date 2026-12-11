@@ -144,6 +144,12 @@ export interface StreamChatOptions {
   tools?: ChatCompletionTool[];
   signal?: AbortSignal;
   onDelta: (text: string) => void;
+  /**
+   * Display-only reasoning deltas (story 1.4, E01-REQ-06): forwarded as
+   * received and never accumulated here; absent when the caller does not
+   * want them.
+   */
+  onReasoning?: (text: string) => void;
 }
 
 /** One streamed `delta.tool_calls` fragment, keyed to a full call by `index`. */
@@ -154,7 +160,16 @@ interface ToolCallDelta {
 }
 
 interface ChatCompletionChunk {
-  choices?: Array<{ delta?: { content?: string | null; tool_calls?: ToolCallDelta[] } }>;
+  choices?: Array<{
+    delta?: {
+      content?: string | null;
+      /** DeepSeek-style reasoning delta (story 1.4). */
+      reasoning_content?: string | null;
+      /** OpenRouter-style reasoning delta (story 1.4). */
+      reasoning?: string | null;
+      tool_calls?: ToolCallDelta[];
+    };
+  }>;
   error?: { message?: string };
 }
 
@@ -247,6 +262,14 @@ export async function streamChatCompletion(
     const delta = chunk.choices?.[0]?.delta?.content;
     if (typeof delta === 'string' && delta.length > 0) {
       options.onDelta(delta);
+    }
+    // Reasoning deltas (story 1.4, E01-REQ-06): display-only, forwarded to the
+    // optional hook; DeepSeek-style `reasoning_content` takes precedence over
+    // the OpenRouter-style `reasoning`, and any other shape is ignored.
+    const deltaObject = chunk.choices?.[0]?.delta;
+    const reasoningDelta = deltaObject?.reasoning_content || deltaObject?.reasoning;
+    if (typeof reasoningDelta === 'string' && reasoningDelta.length > 0 && options.onReasoning) {
+      options.onReasoning(reasoningDelta);
     }
     const deltaToolCalls = chunk.choices?.[0]?.delta?.tool_calls;
     if (Array.isArray(deltaToolCalls)) {

@@ -140,6 +140,90 @@ describe('streamChatCompletion', () => {
     });
   });
 
+  it('forwards reasoning_content deltas to onReasoning without mixing them into content', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse([
+          'data: {"choices":[{"delta":{"reasoning_content":"Think"}}]}\n\n',
+          'data: {"choices":[{"delta":{"reasoning_content":"ing"}}]}\n\n',
+          'data: {"choices":[{"delta":{"content":"Answer"}}]}\n\n',
+          '\ndata: [DONE]\n\n',
+        ]),
+      ),
+    );
+
+    const deltas: string[] = [];
+    const reasoning: string[] = [];
+    const result = await streamChatCompletion({
+      preset: 'openrouter',
+      apiKey: 'k',
+      model: 'm',
+      sessionId: 's',
+      messages,
+      onDelta: (text) => deltas.push(text),
+      onReasoning: (text) => reasoning.push(text),
+    });
+
+    expect(reasoning).toEqual(['Think', 'ing']);
+    expect(deltas).toEqual(['Answer']);
+    expect(result).toEqual({ toolCalls: [] });
+  });
+
+  it('accepts the OpenRouter-style reasoning field and ignores empty or non-string deltas', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse([
+          'data: {"choices":[{"delta":{"reasoning":"Open"}}]}\n\n',
+          'data: {"choices":[{"delta":{"reasoning":"","reasoning_content":null}}]}\n\n',
+          'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n',
+          '\ndata: [DONE]\n\n',
+        ]),
+      ),
+    );
+
+    const deltas: string[] = [];
+    const reasoning: string[] = [];
+    await streamChatCompletion({
+      preset: 'openrouter',
+      apiKey: 'k',
+      model: 'm',
+      sessionId: 's',
+      messages,
+      onDelta: (text) => deltas.push(text),
+      onReasoning: (text) => reasoning.push(text),
+    });
+
+    expect(reasoning).toEqual(['Open']);
+    expect(deltas).toEqual(['ok']);
+  });
+
+  it('prefers reasoning_content when a chunk carries both reasoning fields', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse([
+          'data: {"choices":[{"delta":{"reasoning":"ignored","reasoning_content":"shown"}}]}\n\n',
+          '\ndata: [DONE]\n\n',
+        ]),
+      ),
+    );
+
+    const reasoning: string[] = [];
+    await streamChatCompletion({
+      preset: 'openrouter',
+      apiKey: 'k',
+      model: 'm',
+      sessionId: 's',
+      messages,
+      onDelta: () => undefined,
+      onReasoning: (text) => reasoning.push(text),
+    });
+
+    expect(reasoning).toEqual(['shown']);
+  });
+
   it('maps an HTTP error status to a connect-step ProviderCallError with the parsed message', async () => {
     vi.stubGlobal(
       'fetch',

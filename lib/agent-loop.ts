@@ -23,6 +23,17 @@ export interface AgentTurnOptions {
   /** Fresh active-tab extraction; `null` (or a rejection) yields the unavailable note. */
   extractPage: () => Promise<PageExtraction | null>;
   onDelta: (text: string) => void;
+  /**
+   * Human-facing working-indicator activity line (story 1.4, E01-REQ-06):
+   * emitted around the summary pass, page extraction, each model round, each
+   * tool dispatch, and the cap answer. Display-only; never persisted.
+   */
+  onActivity?: (activity: string) => void;
+  /**
+   * Display-only reasoning deltas (story 1.4, E01-REQ-06): forwarded from the
+   * provider stream and never appended to `assistantText` or `messages`.
+   */
+  onReasoning?: (text: string) => void;
   signal?: AbortSignal;
   /** chrome.tabs-backed operations for the tab tools (story 3.1). */
   tabs?: TabOperations;
@@ -53,11 +64,13 @@ export function partialResultsNote(cap: number): string {
  */
 export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
   const budget = options.settings.budget;
+  options.onActivity?.('Summarizing the conversation…');
   const history = await applyRollingSummary(options.history, options.settings, {
     sessionId: options.sessionId,
     signal: options.signal,
   });
 
+  options.onActivity?.('Reading the page…');
   const page = await options.extractPage().catch(() => null);
   const pageBlock = page ? wrapPageData(page, budget.pageTokens) : unavailablePageNote();
   const messages: ChatMessage[] = buildTurnContext(history, pageBlock);
@@ -67,6 +80,7 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
   let callsUsed = 0;
   for (;;) {
     let roundContent = '';
+    options.onActivity?.('Waiting for the model…');
     const { toolCalls } = await streamChatCompletion({
       preset: options.settings.provider.preset,
       apiKey: options.settings.provider.apiKey,
@@ -76,6 +90,7 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
       messages,
       tools,
       signal: options.signal,
+      onReasoning: options.onReasoning,
       onDelta: (delta) => {
         roundContent += delta;
         assistantText += delta;
@@ -102,6 +117,7 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
         });
         continue;
       }
+      options.onActivity?.(`Running ${call.function.name}…`);
       const result = await dispatchTool(call.function.name, call.function.arguments, {
         extractPage: options.extractPage,
         pageTokens: budget.pageTokens,
@@ -138,6 +154,7 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
       // completes with an answer from the results gathered so far instead of
       // stopping on the note alone (E02-REQ-07 stays a completed turn, not an
       // error). The note trails the answer to say it may be incomplete.
+      options.onActivity?.('Writing the answer…');
       await streamChatCompletion({
         preset: options.settings.provider.preset,
         apiKey: options.settings.provider.apiKey,
@@ -146,6 +163,7 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
         sessionId: options.sessionId,
         messages,
         signal: options.signal,
+        onReasoning: options.onReasoning,
         onDelta: (delta) => {
           assistantText += delta;
           options.onDelta(delta);

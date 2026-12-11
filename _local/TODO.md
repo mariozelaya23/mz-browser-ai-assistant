@@ -21,7 +21,7 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
 | 1 | Bootstrap | git init; BMad V7 skills (core-tools + method) installed; `bmad setup`; `_local/` docs; first commit | Repo initialized, BMad setup `current: true`, docs committed | **done** (2026-12-09) |
 | 2 | BMad planning | `bmad-project-context` (AGENTS.md, deferred from Phase 1); initiative spec, architecture doc, epic/story tickets in `_bmad-output/` | User reviews and approves planning artifacts | **done** (2026-12-09 — artifacts committed; exit = user approval, next conversation) |
 | 3 | Scaffold | WXT + React + TypeScript extension project; deps (dexie); side panel + background + content script entrypoints skeleton — folds into story 1.1 (`epic-chat-core`) | `npm run dev` builds; extension loads unpacked in Chrome | **done** (2026-12-09 — story 1.1 built, verified, and hitl-confirmed: a real OpenCode Go key streamed a reply in Chrome; Dexie deferred to story 1.2) |
-| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; story 3.2 built 2026-12-10 — click/type/scroll page actions, page-actions auto-approve active; story 1.3 built 2026-12-11 — panel-side send queue (messages sent during a turn queue and send in order); next: build refined stories 1.4 (working indicator) and 1.5 (sanitized Markdown), then story 3.3 (screenshot), epic 3) |
+| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; story 3.2 built 2026-12-10 — click/type/scroll page actions, page-actions auto-approve active; story 1.3 built 2026-12-11 — panel-side send queue; story 1.4 built 2026-12-11 — working indicator with elapsed/activity/reasoning; next: build refined story 1.5 (sanitized Markdown), then story 3.3 (screenshot), epic 3) |
 | 5 | Verify & document | typecheck, tests, lint; manual test checklist; usage docs; Firefox load check | Clean build + checklist passed; docs updated | pending |
 
 ## Notes
@@ -194,6 +194,21 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   the worker's idle timer (capped at 10 minutes per turn so a truly hung call still fails visibly).
   A mid-stream port loss now also restores the sent draft and drops the failed turn's bubbles,
   mirroring the provider-error path. Verified green: typecheck, 189 Vitest tests, lint, build.
+- Phase 4 / story 1.4 (2026-12-11): built via `bmad-build` — the working indicator (E01-REQ-06)
+  replaced the static "…" bubble. `lib/client.ts` forwards provider reasoning deltas
+  (`reasoning_content` or `reasoning`) to an optional display hook; the agent loop emits activity
+  lines around the summary pass, page read, each tool dispatch, each model round, and the cap answer;
+  the background adds the confirmation wait and the post-approval tool-run line over additive
+  `stream_activity`/`stream_reasoning` events. The panel renders a 1s elapsed ticker, the latest
+  activity, and streamed reasoning (capped at 8,000 chars) while a turn is in flight, and clears it
+  on `stream_end`, `stream_error`, or disconnect. Reasoning never enters the assistant text,
+  `messages`, or persistence (AD-6 shape unchanged). New `lib/working-indicator.test.tsx` (fake port,
+  fake timers, 6 cases) plus 3 client and 4 agent-loop tests. Verified green: typecheck, 215 Vitest
+  tests (12 files), lint, build, INV-1 grep. Quick-lens review: 5 findings → 3 patches (post-approval
+  activity, ARIA live-region scope, teardown tests), 2 false; 0 deferred. Plan status `built`
+  (`tickets/epic-chat-core/tickets/story-the-working-indicator-shows-progress-while-a-turn-runs-plan.md`).
+  Ticket hitl is false; the reasoning-model live demo is optional. Next: story 1.5 (sanitized
+  Markdown), then 3.3 (screenshot).
 
 ## Backlog — user-requested improvements (2026-12-11)
 
@@ -204,7 +219,8 @@ one ordered lane — build in this order via `bmad-build`):
 1. **Queued messages** — send while a turn is streaming; dispatch queued messages in order.
    → **story 1.3** — **built 2026-12-11** (panel-side queue, per-item cancel, ordered dispatch).
 2. **Richer working indicator** — reasoning/thinking visibility, elapsed time, and tool activity
-   (Cline/Kilo-style) instead of the static "…" bubble. → **story 1.4** (refined 2026-12-11).
+   (Cline/Kilo-style) instead of the static "…" bubble. → **story 1.4** — **built 2026-12-11**
+   (elapsed ticker, activity lines, streamed reasoning; display-only).
 3. **Act instead of asking "proceed"** — **done 2026-12-11**: prompt fix in `lib/context.ts`
    (confirmation is decided by the panel's settings; the model calls tools directly and never asks
    in chat; declined-no-retry preserved); tests pin it. See Notes above and FOLLOWUP #28.
