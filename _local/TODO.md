@@ -21,7 +21,7 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
 | 1 | Bootstrap | git init; BMad V7 skills (core-tools + method) installed; `bmad setup`; `_local/` docs; first commit | Repo initialized, BMad setup `current: true`, docs committed | **done** (2026-12-09) |
 | 2 | BMad planning | `bmad-project-context` (AGENTS.md, deferred from Phase 1); initiative spec, architecture doc, epic/story tickets in `_bmad-output/` | User reviews and approves planning artifacts | **done** (2026-12-09 — artifacts committed; exit = user approval, next conversation) |
 | 3 | Scaffold | WXT + React + TypeScript extension project; deps (dexie); side panel + background + content script entrypoints skeleton — folds into story 1.1 (`epic-chat-core`) | `npm run dev` builds; extension loads unpacked in Chrome | **done** (2026-12-09 — story 1.1 built, verified, and hitl-confirmed: a real OpenCode Go key streamed a reply in Chrome; Dexie deferred to story 1.2) |
-| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; story 3.2 built 2026-12-10 — click/type/scroll page actions, page-actions auto-approve active; next story 3.3 (screenshot), epic 3) |
+| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; story 3.2 built 2026-12-10 — click/type/scroll page actions, page-actions auto-approve active; next: improvement backlog (#26–29), then story 3.3 (screenshot), epic 3) |
 | 5 | Verify & document | typecheck, tests, lint; manual test checklist; usage docs; Firefox load check | Clean build + checklist passed; docs updated | pending |
 
 ## Notes
@@ -147,8 +147,8 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
 
 ## Backlog — user-requested improvements (2026-12-11)
 
-Captured from live use (details in `FOLLOWUP.md` #26–29). To be planned after story 3.3 / Phase 5
-at the user's direction:
+Captured from live use (details in `FOLLOWUP.md` #26–29). Next up — the user chose these before
+story 3.3 on 2026-12-11:
 
 1. **Queued messages** — send while a turn is streaming; dispatch queued messages in order.
 2. **Richer working indicator** — reasoning/thinking visibility, elapsed time, and tool activity

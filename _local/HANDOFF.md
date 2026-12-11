@@ -219,30 +219,43 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   output. Details in `FOLLOWUP.md` #26–29 and `TODO.md` "Backlog"; schedule after story 3.3 /
   Phase 5 per the user.
 
-## Next conversation: story 3.3 (vision-gated screenshot) — or the manual demos
+## Next conversation: the improvement backlog (FOLLOWUP #26–29) — story 3.3 after
 
-Stories 3.1, 3.2, and 3.4 are built, verified green, quick-lens reviewed, and committed; the public
-repo is live. The only remaining epic-3 story is 3.3 "Vision-gated screenshots"
+Stories 3.1, 3.2, and 3.4 are built, verified green, reviewed, and committed; the post-3.2 keepalive
+fix is in; the public repo is synced. On 2026-12-11 the user queued four improvements from live use
+and chose to work on them next (details in `FOLLOWUP.md` #26–29 and `TODO.md` "Backlog"):
+
+1. Queued messages — send while a turn streams; dispatch in order (#26).
+2. Richer working indicator — reasoning/thinking visibility, elapsed time, and tool activity instead
+   of the static "…" bubble (#27).
+3. Act instead of asking "proceed" — small prompt fix in `lib/context.ts` (#28).
+4. Rich-text assistant output — sanitized Markdown rendering (#29).
+
+Recommended flow: (a) fix #28 first with `bmad-build` (freeform intent; small prompt change, a
+context-test update, verify, commit); (b) plan the three UI items into stories via BMad planning
+(Sofia turns `FOLLOWUP.md` #26/#27/#29 into tickets in the tree, or `bmad-build` freeform per item
+if the user prefers), then build them one at a time. Keep INV-3/AD-3 in mind for #29 — model output
+can be page-influenced, so sanitize strictly and never inject raw HTML. Story 3.3 "Vision-gated
+screenshots"
 (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-vision-gated-screenshots.md`)
-— the user deferred it on 2026-12-10 until 3.2 landed, which it has. After 3.3, epic 3 is complete
-and Phase 5 (verify & document) is next. The optional story 3.1/3.2/3.4 manual demos (FOLLOWUP
-#22/#24: gate-confirmed search, decline, `chrome://` refusal, tab overview, auto-approve, gated
-click/type/scroll) can be folded into the start of the next session or skipped at the user's
-discretion. Tree note: `tickets.py next` still lists 3.x as blocked by the epic-page-reading gate —
-a tree formality; the real dependencies are complete, and `bmad-build` accepts explicitly named
-tickets. The user also queued four improvements (FOLLOWUP #26–29: queued messages, richer working
-indicator, act-instead-of-asking-proceed, Markdown rendering) to schedule after 3.3 / Phase 5.
-Follow phase rules each phase: implement → test → commit only if clean → update all four
-`_local/` docs → handoff instructions. A fresh invocation (when the user is ready for 3.3):
+remains the last unbuilt epic-3 story — build it after the improvements or when the user directs,
+then Phase 5 (verify & document). The optional story 3.1/3.2/3.4 manual demos (FOLLOWUP #22/#24:
+gate-confirmed search, decline, `chrome://` refusal, tab overview, auto-approve, gated
+click/type/scroll) can be folded in or skipped. Tree note: `tickets.py next` still lists 3.x as
+blocked by the epic-page-reading gate — a tree formality; the real dependencies are complete, and
+`bmad-build` accepts explicitly named tickets. Follow phase rules each phase: implement → test →
+commit only if clean → update all four `_local/` docs → handoff instructions. A fresh invocation:
 
 > Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 3.1 (gate + navigation/tabs/search),
 > 3.2 (click/type/scroll page actions), and 3.4 (per-category auto-approve) are built, verified,
-> reviewed, and committed; the extension is public as MZ browser AI Assistant. Build story 3.3
-> "Vision-gated screenshots"
-> (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-vision-gated-screenshots.md`)
-> using `bmad-build`. Load-unpacked and real-key steps are human (hitl); the optional manual demos
-> can be folded in or skipped. Follow phase rules: implement → test → commit only if clean → update
-> all four `_local/` docs → handoff instructions.
+> reviewed, and committed; the post-3.2 keepalive fix is in; the extension is public as MZ browser
+> AI Assistant. Work the improvement backlog next (FOLLOWUP #26–29; TODO Backlog): fix #28 (act
+> instead of asking "proceed" — prompt fix) via `bmad-build` first, then plan the three UI items
+> (queued messages, richer working indicator, sanitized Markdown rendering) into stories and build
+> them in sequence. Story 3.3 (vision-gated screenshots) comes after, unless the user directs
+> otherwise. Load-unpacked and real-key steps are human (hitl); optional manual demos can be folded
+> in or skipped. Follow phase rules: implement → test → commit only if clean → update all four
+> `_local/` docs → handoff instructions.
 
 ## Pointers
 
