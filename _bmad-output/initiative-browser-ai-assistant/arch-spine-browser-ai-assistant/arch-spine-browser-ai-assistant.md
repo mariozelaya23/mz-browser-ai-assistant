@@ -214,4 +214,4 @@ None blocking. Build-phase verifications are tracked in `_local/FOLLOWUP.md` ite
 ## Assumptions
 
 - Malformed-tool-call retry limit: default 2 retries before the turn fails visibly (affects §AI and probabilistic boundaries; no source states a number — configurable).
-- Max tool calls per turn: default 10 (affects §AI and probabilistic boundaries and E02-REQ-07; configurable).
+- Max tool calls per turn: default 100 (a runaway failsafe, raised from 10 on 2026-12-11 — affects §AI and probabilistic boundaries and E02-REQ-07; configurable).
