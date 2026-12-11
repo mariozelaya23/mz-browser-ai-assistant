@@ -324,7 +324,10 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   `lib/screenshot.test.ts` plus registry/agent-loop/client/settings/form tests. Verified green:
   typecheck, 244 Vitest tests (15 files), lint, build, INV-1 grep. Quick-lens review: 5 findings → 3
   patches (delimited screenshot data, http(s) capture policy, read-only `needs` check), 2 false, 0
-  deferred. Plan status `built`
+  deferred. Post-build `/review` fixes: only the latest screenshot is retained in the model context,
+  the in-flight assistant bubble renders plain text until `stream_end` (Markdown parsing deferred),
+  the tool-visibility predicate and running-activity formatter are shared, and the panel test harness
+  is shared across suites (246 tests). Plan status `built`
   (`tickets/epic-browser-actions/tickets/story-vision-gated-screenshots-plan.md`). Ticket hitl is
   false; the vision-model live demo is optional. All 8 stories are built.
 

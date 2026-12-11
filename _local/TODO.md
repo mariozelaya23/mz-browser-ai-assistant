@@ -238,7 +238,9 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   data. New `lib/screenshot.test.ts` plus registry/agent-loop/client/settings/form tests. Verified
   green: typecheck, 244 Vitest tests (15 files), lint, build, INV-1 grep. Quick-lens review: 5
   findings → 3 patches (delimited screenshot data, http(s) capture policy, read-only `needs` check),
-  2 false; 0 deferred. Plan status `built`
+  2 false; 0 deferred. Post-build `/review` fixes: only the latest screenshot retained in context,
+  streaming Markdown deferred to `stream_end`, shared tool-visibility predicate and activity
+  formatter, shared panel test harness (246 tests). Plan status `built`
   (`tickets/epic-browser-actions/tickets/story-vision-gated-screenshots-plan.md`). Ticket hitl is
   false; the vision-model live demo is optional. Next: Phase 5 (verify & document).
 

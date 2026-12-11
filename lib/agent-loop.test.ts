@@ -767,4 +767,33 @@ describe('runAgentTurn — vision-gated screenshots (story 3.3, E03-REQ-10/11)',
     expect(text).toBe('I can see the page.');
     expect(deltas.join('')).not.toContain('SHOT');
   });
+
+  it('keeps only the latest screenshot in the model context', async () => {
+    const visionSettings: AppSettings = {
+      ...settings,
+      provider: { ...settings.provider, vision: true },
+    };
+    const captureVisibleTab = vi
+      .fn<() => Promise<string>>()
+      .mockResolvedValueOnce('data:image/jpeg;base64,SHOT1')
+      .mockResolvedValueOnce('data:image/jpeg;base64,SHOT2');
+    const tabs = makeTabs({ captureVisibleTab });
+    streamMock
+      .mockResolvedValueOnce({ toolCalls: [toolCall('shot-1', 'screenshot')] })
+      .mockResolvedValueOnce({ toolCalls: [toolCall('shot-2', 'screenshot')] })
+      .mockImplementationOnce(
+        async (options: Parameters<typeof streamChatCompletion>[0]) => {
+          options.onDelta('done');
+          return { toolCalls: [] };
+        },
+      );
+
+    await runAgentTurn(makeOptions({ settings: visionSettings, tabs }));
+
+    const thirdRound = messagesOf(2);
+    const images = thirdRound.filter((message) => message.imageUrl !== undefined);
+    expect(images).toHaveLength(1);
+    expect(images[0]?.imageUrl).toBe('data:image/jpeg;base64,SHOT2');
+    expect(JSON.stringify(thirdRound)).not.toContain('SHOT1');
+  });
 });

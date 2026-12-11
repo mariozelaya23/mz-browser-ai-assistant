@@ -9,8 +9,14 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from '@/entrypoints/sidepanel/App';
 import MarkdownContent from '@/entrypoints/sidepanel/MarkdownContent';
+import {
+  chromeStubFor,
+  createPanelHarness,
+  installScrollIntoViewShim,
+  type AnyMessage,
+  type PanelHarness,
+} from '@/lib/panel-test-harness';
 
 const RICH_MARKDOWN = [
   '# Heading',
@@ -30,64 +36,6 @@ const RICH_MARKDOWN = [
   '| --- | --- |',
   '| 1 | 2 |',
 ].join('\n');
-
-type AnyMessage = { type: string; [key: string]: unknown };
-
-interface FakePort {
-  name: string;
-  onMessage: {
-    addListener(listener: (message: unknown) => void): void;
-    removeListener(listener: (message: unknown) => void): void;
-  };
-  onDisconnect: {
-    addListener(listener: () => void): void;
-    removeListener(listener: () => void): void;
-  };
-  postMessage(message: unknown): void;
-  disconnect(): void;
-}
-
-function createFakePort(): {
-  port: FakePort;
-  sent: AnyMessage[];
-  messageListeners: Array<(message: unknown) => void>;
-  disconnectListeners: Array<() => void>;
-} {
-  const messageListeners: Array<(message: unknown) => void> = [];
-  const disconnectListeners: Array<() => void> = [];
-  const sent: AnyMessage[] = [];
-  const port: FakePort = {
-    name: 'chat',
-    onMessage: {
-      addListener: (listener) => messageListeners.push(listener),
-      removeListener: (listener) => {
-        const at = messageListeners.indexOf(listener);
-        if (at >= 0) {
-          messageListeners.splice(at, 1);
-        }
-      },
-    },
-    onDisconnect: {
-      addListener: (listener) => disconnectListeners.push(listener),
-      removeListener: (listener) => {
-        const at = disconnectListeners.indexOf(listener);
-        if (at >= 0) {
-          disconnectListeners.splice(at, 1);
-        }
-      },
-    },
-    postMessage: (message) => {
-      sent.push(message as AnyMessage);
-    },
-    disconnect: () => undefined,
-  };
-  return { port, sent, messageListeners, disconnectListeners };
-}
-
-const nativeTextAreaSetter = Object.getOwnPropertyDescriptor(
-  window.HTMLTextAreaElement.prototype,
-  'value',
-)?.set;
 
 let container: HTMLDivElement;
 let root: Root;
@@ -189,80 +137,38 @@ describe('MarkdownContent rendering (E01-REQ-07 RENDER)', () => {
 });
 
 describe('App integration (E01-REQ-07 OPEN_LINK / USER_PLAIN)', () => {
-  let fake: ReturnType<typeof createFakePort>;
-  let sessionId: string;
+  let harness: PanelHarness;
 
   async function mountApp(): Promise<void> {
-    container = document.createElement('div');
-    document.body.appendChild(container);
-    await act(async () => {
-      root = createRoot(container);
-      root.render(<App />);
-    });
-    for (let i = fake.sent.length - 1; i >= 0; i -= 1) {
-      const candidate = fake.sent[i];
-      if (candidate && typeof candidate.sessionId === 'string') {
-        sessionId = candidate.sessionId;
-        return;
-      }
-    }
-    throw new Error('test setup: the panel never posted a sessionId');
+    await harness.mount();
+    container = harness.container;
   }
 
   async function fromBackground(message: AnyMessage): Promise<void> {
-    await act(async () => {
-      for (const listener of [...fake.messageListeners]) {
-        listener({ ...message, sessionId });
-      }
-    });
+    await harness.deliver(message);
   }
 
   async function typeDraft(text: string): Promise<void> {
-    const textarea = container.querySelector('textarea');
-    if (!textarea || !nativeTextAreaSetter) {
-      throw new Error('test setup: no composer textarea');
-    }
-    await act(async () => {
-      nativeTextAreaSetter.call(textarea, text);
-      textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await harness.typeDraft(text);
   }
 
   function buttonByLabel(label: string): HTMLButtonElement {
-    const found = [...container.querySelectorAll('button')].find(
-      (button) => button.textContent === label,
-    );
-    if (!found) {
-      throw new Error(`test setup: no button labeled ${label}`);
-    }
-    return found;
+    return harness.buttonByLabel(label);
   }
 
   function sentOf(type: string): AnyMessage[] {
-    return fake.sent.filter((message) => message.type === type);
+    return harness.fake.sent.filter((message) => message.type === type);
   }
 
   beforeEach(() => {
+    harness = createPanelHarness();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    Object.assign(Element.prototype, { scrollIntoView: () => undefined });
-    fake = createFakePort();
-    sessionId = '';
-    vi.stubGlobal('chrome', {
-      runtime: { connect: vi.fn(() => fake.port) },
-      storage: {
-        local: {
-          get: vi.fn(async () => ({})),
-          set: vi.fn(async () => undefined),
-        },
-      },
-    });
+    installScrollIntoViewShim();
+    vi.stubGlobal('chrome', chromeStubFor(harness.fake));
   });
 
   afterEach(() => {
-    act(() => {
-      root.unmount();
-    });
-    container.remove();
+    harness.unmount();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -287,7 +193,7 @@ describe('App integration (E01-REQ-07 OPEN_LINK / USER_PLAIN)', () => {
     expect(opens).toHaveLength(1);
     expect(opens[0]).toEqual({
       type: 'open_link',
-      sessionId,
+      sessionId: harness.sessionId,
       url: 'https://example.com/docs',
     });
   });
@@ -305,6 +211,24 @@ describe('App integration (E01-REQ-07 OPEN_LINK / USER_PLAIN)', () => {
     expect(container.querySelector('.bubble.assistant a')).toBeNull();
     // No click target exists, so no open_link can be posted by the renderer.
     expect(sentOf('open_link')).toHaveLength(0);
+  });
+
+  it('STREAMING: renders plain text while streaming and Markdown at stream end', async () => {
+    await mountApp();
+    await typeDraft('show me markdown');
+    await click(buttonByLabel('Send'));
+    await fromBackground({
+      type: 'stream_chunk',
+      delta: '# Heading\n\n**bold**',
+    });
+
+    // The in-flight bubble avoids per-delta Markdown parsing.
+    expect(container.querySelector('.bubble.assistant h1')).toBeNull();
+    expect(container.querySelector('.bubble.assistant')?.textContent).toContain('# Heading');
+
+    await fromBackground({ type: 'stream_end' });
+    expect(container.querySelector('.bubble.assistant h1')?.textContent).toBe('Heading');
+    expect(container.querySelector('.bubble.assistant strong')?.textContent).toBe('bold');
   });
 
   it('USER_PLAIN: a user bubble renders Markdown syntax exactly as typed', async () => {

@@ -694,8 +694,15 @@ export default function App() {
               // Assistant bubbles render sanitized Markdown (story 1.5): the
               // element tree escapes raw HTML, so page-influenced output can
               // never inject markup (INV-3). The stored content stays raw.
+              // While the last message is still streaming, render it as plain
+              // text and parse Markdown once at stream end — parsing the growing
+              // string on every delta is O(n²) and janks long answers.
               <div className="bubble-content">
-                <MarkdownContent content={message.content} onOpenLink={openLink} />
+                {streaming && index === messages.length - 1 ? (
+                  message.content
+                ) : (
+                  <MarkdownContent content={message.content} onOpenLink={openLink} />
+                )}
               </div>
             ) : (
               // User bubbles stay plain text, rendered exactly as typed.

@@ -8,6 +8,7 @@
 import { ProviderCallError, listModels } from '@/lib/client';
 import { runAgentTurn } from '@/lib/agent-loop';
 import { isBlockedPageUrl } from '@/lib/context';
+import { runningActivity } from '@/lib/activity';
 import { listConversations, loadMessages, persistTurn } from '@/lib/db';
 import { openHttpLink } from '@/lib/links';
 import { captureActiveTab } from '@/lib/screenshot';
@@ -82,7 +83,7 @@ function requestConfirmation(
           port.postMessage({
             type: 'stream_activity',
             sessionId,
-            activity: `Running ${info.tool}…`,
+            activity: runningActivity(info.tool),
           });
         } catch {
           // Panel disconnected mid-turn: drop the activity line.

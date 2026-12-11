@@ -9,6 +9,7 @@
 // are loop-internal and never persisted.
 
 import { streamChatCompletion } from '@/lib/client';
+import { runningActivity } from '@/lib/activity';
 import { buildTurnContext, unavailablePageNote, wrapPageData, wrapScreenshotData } from '@/lib/context';
 import { applyRollingSummary } from '@/lib/summary';
 import { dispatchTool, toolSchemas, type ConfirmDecision, type PageActionOperations, type TabOperations } from '@/lib/tools';
@@ -118,7 +119,7 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
         });
         continue;
       }
-      options.onActivity?.(`Running ${call.function.name}…`);
+      options.onActivity?.(runningActivity(call.function.name));
       const result = await dispatchTool(call.function.name, call.function.arguments, {
         extractPage: options.extractPage,
         pageTokens: budget.pageTokens,
@@ -156,8 +157,15 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
     }
     // Attach captured screenshots after the whole batch so every tool result
     // still immediately follows its assistant `tool_calls` message (story 3.3).
-    // The image is page-derived data (INV-3) and stays loop-internal.
+    // The image is page-derived data (INV-3) and stays loop-internal. Keep the
+    // image context bounded: only the latest screenshot is retained, so repeated
+    // captures cannot grow the request body without limit.
     for (const image of screenshots) {
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        if (messages[i]?.imageUrl !== undefined) {
+          messages.splice(i, 1);
+        }
+      }
       messages.push({
         role: 'user',
         content: wrapScreenshotData(),

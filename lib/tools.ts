@@ -420,10 +420,15 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
   },
 };
 
+/** One visibility rule for schema filtering and the unknown-tool hint (story 3.3). */
+function isToolOffered(tool: ToolDefinition, vision: boolean | undefined): boolean {
+  return !tool.requiresVision || vision === true;
+}
+
 /** Model-facing tool schemas — registry output only (AD-7). Vision-only tools (story 3.3) are offered only when `vision` is true. */
 export function toolSchemas(options: { vision?: boolean } = {}): ChatCompletionTool[] {
   return Object.values(TOOL_REGISTRY)
-    .filter((tool) => !tool.requiresVision || options.vision === true)
+    .filter((tool) => isToolOffered(tool, options.vision))
     .map((tool) => ({
       type: 'function',
       function: {
@@ -555,7 +560,7 @@ export async function dispatchTool(
   const tool = TOOL_REGISTRY[name];
   if (!tool) {
     const available = Object.values(TOOL_REGISTRY)
-      .filter((candidate) => !candidate.requiresVision || ctx.vision === true)
+      .filter((candidate) => isToolOffered(candidate, ctx.vision))
       .map((candidate) => candidate.name);
     return {
       content: `Error: unknown tool "${name}". Available tools: ${available.join(', ')}.`,

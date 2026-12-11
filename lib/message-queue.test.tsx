@@ -7,11 +7,15 @@
 // The queue itself is transient React state — nothing is ever persisted.
 
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from '@/entrypoints/sidepanel/App';
-
-type AnyMessage = { type: string; [key: string]: unknown };
+import {
+  chromeStubFor,
+  createPanelHarness,
+  installScrollIntoViewShim,
+  type AnyMessage,
+  type FakePanel,
+  type PanelHarness,
+} from '@/lib/panel-test-harness';
 
 interface SentChatSend {
   type: 'chat_send';
@@ -21,118 +25,32 @@ interface SentChatSend {
   conversationId: string | null;
 }
 
-interface FakePort {
-  name: string;
-  onMessage: {
-    addListener(listener: (message: unknown) => void): void;
-    removeListener(listener: (message: unknown) => void): void;
-  };
-  onDisconnect: {
-    addListener(listener: () => void): void;
-    removeListener(listener: () => void): void;
-  };
-  postMessage(message: unknown): void;
-  disconnect(): void;
-}
-
-function createFakePort(): {
-  port: FakePort;
-  sent: AnyMessage[];
-  messageListeners: Array<(message: unknown) => void>;
-  disconnectListeners: Array<() => void>;
-} {
-  const messageListeners: Array<(message: unknown) => void> = [];
-  const disconnectListeners: Array<() => void> = [];
-  const sent: AnyMessage[] = [];
-  const port: FakePort = {
-    name: 'chat',
-    onMessage: {
-      addListener: (listener) => messageListeners.push(listener),
-      removeListener: (listener) => {
-        const at = messageListeners.indexOf(listener);
-        if (at >= 0) {
-          messageListeners.splice(at, 1);
-        }
-      },
-    },
-    onDisconnect: {
-      addListener: (listener) => disconnectListeners.push(listener),
-      removeListener: (listener) => {
-        const at = disconnectListeners.indexOf(listener);
-        if (at >= 0) {
-          disconnectListeners.splice(at, 1);
-        }
-      },
-    },
-    postMessage: (message) => {
-      sent.push(message as AnyMessage);
-    },
-    disconnect: () => undefined,
-  };
-  return { port, sent, messageListeners, disconnectListeners };
-}
-
-const nativeTextAreaSetter = Object.getOwnPropertyDescriptor(
-  window.HTMLTextAreaElement.prototype,
-  'value',
-)?.set;
-
+let harness: PanelHarness;
 let container: HTMLDivElement;
-let root: Root;
-let fake: ReturnType<typeof createFakePort>;
+let fake: FakePanel;
 let sessionId: string;
 
 async function mountApp(): Promise<void> {
-  container = document.createElement('div');
-  document.body.appendChild(container);
-  await act(async () => {
-    root = createRoot(container);
-    root.render(<App />);
-  });
-  for (let i = fake.sent.length - 1; i >= 0; i -= 1) {
-    const candidate = fake.sent[i];
-    if (candidate && typeof candidate.sessionId === 'string') {
-      sessionId = candidate.sessionId;
-      return;
-    }
-  }
-  throw new Error('test setup: the panel never posted a sessionId');
+  await harness.mount();
+  container = harness.container;
+  sessionId = harness.sessionId;
 }
 
 /** Delivers one background -> panel message to the mounted port listeners. */
 async function fromBackground(message: AnyMessage): Promise<void> {
-  await act(async () => {
-    for (const listener of [...fake.messageListeners]) {
-      listener({ ...message, sessionId });
-    }
-  });
+  await harness.deliver(message);
 }
 
 async function typeDraft(text: string): Promise<void> {
-  const textarea = container.querySelector('textarea');
-  if (!textarea || !nativeTextAreaSetter) {
-    throw new Error('test setup: no composer textarea');
-  }
-  await act(async () => {
-    nativeTextAreaSetter.call(textarea, text);
-    textarea.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  await harness.typeDraft(text);
 }
 
 function buttonByLabel(label: string): HTMLButtonElement {
-  const found = [...container.querySelectorAll('button')].find(
-    (button) => button.textContent === label,
-  );
-  if (!found) {
-    throw new Error(`test setup: no button labeled ${label}`);
-  }
-  return found;
+  return harness.buttonByLabel(label);
 }
 
 async function click(element: HTMLElement): Promise<void> {
-  await act(async () => {
-    element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-  });
+  await harness.click(element);
 }
 
 function chatSends(): SentChatSend[] {
@@ -152,26 +70,15 @@ function bubbleTexts(): string[] {
 }
 
 beforeEach(() => {
+  harness = createPanelHarness();
+  fake = harness.fake;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  // happy-dom has no scroll layout; the transcript's auto-scroll is a no-op.
-  Object.assign(Element.prototype, { scrollIntoView: () => undefined });
-  fake = createFakePort();
-  vi.stubGlobal('chrome', {
-    runtime: { connect: vi.fn(() => fake.port) },
-    storage: {
-      local: {
-        get: vi.fn(async () => ({})),
-        set: vi.fn(async () => undefined),
-      },
-    },
-  });
+  installScrollIntoViewShim();
+  vi.stubGlobal('chrome', chromeStubFor(fake));
 });
 
 afterEach(() => {
-  act(() => {
-    root.unmount();
-  });
-  container.remove();
+  harness.unmount();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -306,9 +213,7 @@ describe('messages sent during a turn queue and send in order (E01-REQ-05)', () 
     expect(queueTexts()).toEqual(['never dispatched']);
 
     // The panel closes while the message is still queued.
-    act(() => {
-      root.unmount();
-    });
+    harness.unmount();
 
     // The queued message was never sent to the background, so it could never be
     // persisted; the queue lived only in React state and is gone with the panel.

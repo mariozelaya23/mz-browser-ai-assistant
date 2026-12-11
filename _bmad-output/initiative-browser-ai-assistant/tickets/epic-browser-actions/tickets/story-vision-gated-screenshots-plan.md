@@ -77,6 +77,7 @@ context:
 - 2026-12-11 (orchestrator finish): added the SettingsForm checkbox and load-models payload field; implemented the registry `screenshot` entry (`requiresVision`, `imageResult`, `needs: 'tabs'`), `toolSchemas({ vision })` filtering, the dispatch vision guard/image result, loop image attachment, client `image_url` serialization, and background capture via a new testable `lib/screenshot.ts`; updated fixtures/tests and the docs.
 - Review patches: the screenshot text part is now a `<page_data status="screenshot">` wrapper and the system prompt names attached screenshots as data (AD-3); capture refuses non-http(s) tabs as well as blocked ones; the dependency check now runs for read-only tools too, so `screenshot` without tab operations gets the precise "cannot run" error.
 - Verification green after patches: `tsc --noEmit`; 244 Vitest tests (15 files); ESLint; WXT build to `.output/chrome-mv3` (sidepanel chunk ~403 kB, unchanged dependency set); INV-1 grep no hits.
+- Post-build `/review` fixes (2026-12-11): only the latest screenshot is retained in the model context (bounded request body, with a two-capture test); the tool-visibility predicate is shared by schema filtering and the unknown-tool hint; the "Running <tool>…" activity formatter is shared with the panel activity path; the panel test harness moved to `lib/panel-test-harness.tsx` and is used by the queue, working-indicator, and Markdown suites. Re-verified green: 246 tests (15 files), typecheck, lint, build.
 
 ## Plan Change Log
 

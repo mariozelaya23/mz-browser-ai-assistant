@@ -173,7 +173,9 @@ Links are anchors only for http(s) targets (`lib/links.ts` `isHttpUrl`), every c
 `preventDefault()`ed and posted as an additive `open_link` panel→background message; the background
 re-validates through `openHttpLink` and opens `chrome.tabs.create({ active: true })`, refusing
 non-http(s) targets. Markdown images render as alt text only (no remote loads). `MarkdownContent` is
-memoized so the working-indicator ticker does not re-parse completed messages.
+memoized so the working-indicator ticker does not re-parse completed messages; while the last
+message is still streaming, the panel renders it as plain text and switches to Markdown at
+`stream_end`, avoiding an O(n²) parse of the growing string.
 
 Story 3.3 (2026-12-11) completed the tool set with vision-gated screenshots (E03-REQ-10/11):
 `provider.vision` is a manual per-model setting (Settings checkbox "Model supports vision (enables
@@ -184,8 +186,9 @@ defense in depth. For a vision model the background captures the visible active 
 `chrome.tabs.captureVisibleTab` JPEG quality 70, data-URL validation), and the agent loop attaches
 the image after the tool batch as a user-role `imageUrl` message whose text part is a labeled
 `<page_data status="screenshot">` data block (AD-3/INV-3); `lib/client.ts` serializes it to OpenAI
-`text` + `image_url` content parts. The image is loop-internal and never persisted (AD-6). No new
-dependency.
+`text` + `image_url` content parts. Only the latest screenshot is retained in the model context, so
+repeated captures cannot grow the request body without bound. The image is loop-internal and never
+persisted (AD-6). No new dependency.
 
 Live-test fix #30 (2026-12-11): `lib/client.ts` now serializes the loop's messages to the provider
 wire format (`toolCalls` → `tool_calls`, `toolCallId` → `tool_call_id`) and assigns a generated
