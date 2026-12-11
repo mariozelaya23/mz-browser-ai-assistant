@@ -44,6 +44,7 @@ export default function SettingsForm({
   const [apiKey, setApiKey] = useState(initial.provider.apiKey);
   const [model, setModel] = useState(initial.provider.model);
   const [baseUrl, setBaseUrl] = useState(initial.provider.baseUrl);
+  const [vision, setVision] = useState(initial.provider.vision);
   const [confirmEnabled, setConfirmEnabled] = useState(initial.gate.confirmEnabled);
   const [autoApproveNavigation, setAutoApproveNavigation] = useState(
     initial.gate.autoApprove.navigation,
@@ -69,7 +70,7 @@ export default function SettingsForm({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     await onSave({
-      provider: { preset, apiKey, model, baseUrl },
+      provider: { preset, apiKey, model, baseUrl, vision },
       gate: {
         confirmEnabled,
         autoApprove: {
@@ -146,7 +147,7 @@ export default function SettingsForm({
             <button
               type="button"
               disabled={modelsLoading || !apiKey.trim()}
-              onClick={() => onLoadModels({ preset, apiKey, model, baseUrl })}
+              onClick={() => onLoadModels({ preset, apiKey, model, baseUrl, vision })}
             >
               {modelsLoading ? 'Loading…' : 'Load models'}
             </button>
@@ -167,6 +168,15 @@ export default function SettingsForm({
             placeholder="e.g. deepseek-v4.1-flash"
             onChange={(event) => setModel(event.target.value)}
           />
+        </label>
+
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={vision}
+            onChange={(event) => setVision(event.target.checked)}
+          />
+          Model supports vision (enables screenshots)
         </label>
 
         <label className="checkbox">

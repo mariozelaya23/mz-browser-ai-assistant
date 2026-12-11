@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { streamChatCompletion } from '@/lib/client';
 import { partialResultsNote, runAgentTurn } from './agent-loop';
 import { CONVERSATION_SUMMARY_CLOSE } from './summary';
-import { PAGE_DATA_CLOSE, unavailablePageNote, wrapPageData } from './context';
+import { PAGE_DATA_CLOSE, unavailablePageNote, wrapPageData, wrapScreenshotData } from './context';
 import type { PageActionOperations, TabOperations } from './tools';
 import type {
   AppSettings,
@@ -35,7 +35,7 @@ vi.mock('@/lib/client', () => {
 const streamMock = vi.mocked(streamChatCompletion);
 
 const settings: AppSettings = {
-  provider: { preset: 'openrouter', apiKey: 'k', model: 'm', baseUrl: '' },
+  provider: { preset: 'openrouter', apiKey: 'k', model: 'm', baseUrl: '', vision: false },
   gate: {
     confirmEnabled: true,
     autoApprove: { navigation: false, search: false, 'page-actions': false },
@@ -63,6 +63,7 @@ function makeTabs(overrides?: Partial<TabOperations>): TabOperations {
     ]),
     activateTab: vi.fn(async (tabId: number) => `Activated tab ${tabId}.`),
     get: vi.fn(async () => ({ title: 'Docs', url: 'https://example.com/docs' })),
+    captureVisibleTab: vi.fn(async () => 'data:image/jpeg;base64,AAAA'),
     ...overrides,
   };
 }
@@ -707,5 +708,63 @@ describe('runAgentTurn — working indicator events (story 1.4, E01-REQ-06)', ()
 
     expect(text).toBe('plain answer');
     expect(reasoning).toEqual([]);
+  });
+});
+
+describe('runAgentTurn — vision-gated screenshots (story 3.3, E03-REQ-10/11)', () => {
+  it('hides the screenshot tool from a non-vision model schema list', async () => {
+    streamMock.mockResolvedValueOnce({ toolCalls: [] });
+    await runAgentTurn(makeOptions());
+
+    const tools = streamMock.mock.calls[0]?.[0].tools ?? [];
+    expect(tools.map((tool) => tool.function.name)).not.toContain('screenshot');
+  });
+
+  it('offers screenshot to a vision model and attaches the captured image to the next round', async () => {
+    const visionSettings: AppSettings = {
+      ...settings,
+      provider: { ...settings.provider, vision: true },
+    };
+    const captureVisibleTab = vi.fn(async () => 'data:image/jpeg;base64,SHOT');
+    const tabs = makeTabs({ captureVisibleTab });
+    streamMock
+      .mockResolvedValueOnce({ toolCalls: [toolCall('shot-1', 'screenshot')] })
+      .mockImplementationOnce(
+        async (options: Parameters<typeof streamChatCompletion>[0]) => {
+          options.onDelta('I can see the page.');
+          return { toolCalls: [] };
+        },
+      );
+    const deltas: string[] = [];
+
+    const text = await runAgentTurn(
+      makeOptions({
+        settings: visionSettings,
+        tabs,
+        onDelta: (delta) => deltas.push(delta),
+      }),
+    );
+
+    expect(captureVisibleTab).toHaveBeenCalledTimes(1);
+    const firstTools = streamMock.mock.calls[0]?.[0].tools ?? [];
+    expect(firstTools.map((tool) => tool.function.name)).toContain('screenshot');
+
+    // The second round's context pairs the tool result, then carries the image
+    // as a labeled user-role data message (INV-3).
+    const secondRound = messagesOf(1);
+    expect(secondRound[secondRound.length - 2]).toEqual({
+      role: 'tool',
+      toolCallId: 'shot-1',
+      content: 'Captured the visible tab as an image; it is attached to the conversation context.',
+    });
+    expect(secondRound[secondRound.length - 1]).toEqual({
+      role: 'user',
+      content: wrapScreenshotData(),
+      imageUrl: 'data:image/jpeg;base64,SHOT',
+    });
+
+    // The image never reaches the streamed or returned assistant text.
+    expect(text).toBe('I can see the page.');
+    expect(deltas.join('')).not.toContain('SHOT');
   });
 });

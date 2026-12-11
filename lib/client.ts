@@ -173,10 +173,15 @@ interface ChatCompletionChunk {
   error?: { message?: string };
 }
 
+/** OpenAI content part for image messages (story 3.3, E03-REQ-11). */
+type WireContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
 /** OpenAI wire shape for a message: internal camelCase becomes the spec's snake_case keys. */
 interface WireChatMessage {
   role: ChatMessage['role'];
-  content: string;
+  content: string | WireContentPart[];
   tool_calls?: ToolCall[];
   tool_call_id?: string;
 }
@@ -185,11 +190,20 @@ interface WireChatMessage {
  * Serializes the internal message list for the provider (AD-1). The loop keeps
  * tool calls in camelCase (`toolCalls`, `toolCallId`); the OpenAI-compatible
  * wire format needs `tool_calls` and `tool_call_id`, and the gateway rejects a
- * tool message without a non-empty `tool_call_id`.
+ * tool message without a non-empty `tool_call_id`. A loop-internal `imageUrl`
+ * (story 3.3) becomes a text part plus an `image_url` part.
  */
 function toWireMessages(messages: ChatMessage[]): WireChatMessage[] {
   return messages.map((message) => {
-    const wire: WireChatMessage = { role: message.role, content: message.content };
+    const wire: WireChatMessage = {
+      role: message.role,
+      content: message.imageUrl
+        ? [
+            { type: 'text', text: message.content },
+            { type: 'image_url', image_url: { url: message.imageUrl } },
+          ]
+        : message.content,
+    };
     if (message.toolCalls && message.toolCalls.length > 0) {
       wire.tool_calls = message.toolCalls;
     }

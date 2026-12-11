@@ -37,6 +37,7 @@ function makeTabs(overrides?: Partial<TabOperations>): TabOperations {
     get: vi.fn(async (tabId: number) =>
       tabId === 1 ? { title: 'Docs', url: 'https://example.com/docs' } : null,
     ),
+    captureVisibleTab: vi.fn(async () => 'data:image/jpeg;base64,AAAA'),
     ...overrides,
   };
 }
@@ -72,6 +73,7 @@ describe('TOOL_REGISTRY (AD-7)', () => {
   it('declares the registry tools with their mutates flags', () => {
     expect(Object.keys(TOOL_REGISTRY)).toEqual([
       'get_page',
+      'screenshot',
       'navigate',
       'open_tab',
       'web_search',
@@ -82,6 +84,9 @@ describe('TOOL_REGISTRY (AD-7)', () => {
       'scroll',
     ]);
     expect(TOOL_REGISTRY['get_page']?.mutates).toBe(false);
+    expect(TOOL_REGISTRY['screenshot']?.mutates).toBe(false);
+    expect(TOOL_REGISTRY['screenshot']?.requiresVision).toBe(true);
+    expect(TOOL_REGISTRY['screenshot']?.imageResult).toBe(true);
     expect(TOOL_REGISTRY['navigate']?.mutates).toBe(true);
     expect(TOOL_REGISTRY['open_tab']?.mutates).toBe(true);
     expect(TOOL_REGISTRY['web_search']?.mutates).toBe(true);
@@ -105,7 +110,7 @@ describe('TOOL_REGISTRY (AD-7)', () => {
   });
 
   it('exposes the model-facing schemas from registry output only', () => {
-    expect(toolSchemas()).toEqual(
+    expect(toolSchemas({ vision: true })).toEqual(
       Object.values(TOOL_REGISTRY).map((tool) => ({
         type: 'function',
         function: {
@@ -115,6 +120,72 @@ describe('TOOL_REGISTRY (AD-7)', () => {
         },
       })),
     );
+  });
+
+  it('offers screenshot only for a vision-enabled model (E03-REQ-10)', () => {
+    const off = toolSchemas().map((tool) => tool.function.name);
+    expect(off).not.toContain('screenshot');
+    expect(off).toContain('get_page');
+    expect(toolSchemas({ vision: false })).toEqual(toolSchemas());
+
+    const on = toolSchemas({ vision: true }).map((tool) => tool.function.name);
+    expect(on).toContain('screenshot');
+  });
+});
+
+describe('screenshot dispatch (story 3.3, E03-REQ-11)', () => {
+  it('refuses a screenshot call on a non-vision model without capturing', async () => {
+    const captureVisibleTab = vi.fn(async () => 'data:image/jpeg;base64,AAAA');
+    const tabs = makeTabs({ captureVisibleTab });
+
+    const result = await dispatchTool(
+      'screenshot',
+      '{}',
+      ctxWith(null, { tabs, vision: false }),
+    );
+
+    expect(result.content).toContain('only available when the selected model supports vision');
+    expect(result.image).toBeUndefined();
+    expect(captureVisibleTab).not.toHaveBeenCalled();
+  });
+
+  it('captures the visible tab for a vision model and returns the image', async () => {
+    const dataUrl = 'data:image/jpeg;base64,BBBB';
+    const captureVisibleTab = vi.fn(async () => dataUrl);
+    const tabs = makeTabs({ captureVisibleTab });
+
+    const result = await dispatchTool('screenshot', '{}', ctxWith(null, { tabs, vision: true }));
+
+    expect(captureVisibleTab).toHaveBeenCalledTimes(1);
+    expect(result.image).toBe(dataUrl);
+    expect(result.content).toContain('Captured the visible tab as an image');
+    // Read-only: no confirmation and no action-log line.
+    expect(result.log).toBeNull();
+  });
+
+  it('maps a capture failure to an error result with no image', async () => {
+    const tabs = makeTabs({
+      captureVisibleTab: vi.fn(async () => {
+        throw new Error('the active page is browser-internal or unavailable');
+      }),
+    });
+
+    const result = await dispatchTool('screenshot', '{}', ctxWith(null, { tabs, vision: true }));
+
+    expect(result.content).toContain('tool execution failed');
+    expect(result.content).toContain('browser-internal');
+    expect(result.image).toBeUndefined();
+  });
+
+  it('reports missing tab operations for a vision screenshot', async () => {
+    const result = await dispatchTool(
+      'screenshot',
+      '{}',
+      ctxWith(null, { vision: true, tabs: undefined }),
+    );
+
+    expect(result.content).toContain('cannot run — browser tab operations are not available');
+    expect(result.image).toBeUndefined();
   });
 });
 

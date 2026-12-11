@@ -16,6 +16,12 @@ export interface ProviderSettings {
   model: string;
   /** Base URL for the `custom` preset only (e.g. https://host/v1). */
   baseUrl: string;
+  /**
+   * Manual per-model vision flag (story 3.3, E03-REQ-10): the screenshot tool is
+   * offered only when this is on. Provider model lists are not uniform about
+   * capability metadata, so the user enables it for models that accept images.
+   */
+  vision: boolean;
 }
 
 /**
@@ -79,6 +85,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     apiKey: '',
     model: '',
     baseUrl: '',
+    vision: false,
   },
   gate: {
     confirmEnabled: true,
@@ -133,6 +140,12 @@ export interface ChatMessage {
   toolCalls?: ToolCall[];
   /** Tool messages only: id of the tool call this result answers. Loop-internal; never persisted. */
   toolCallId?: string;
+  /**
+   * User messages only: data URL of a captured screenshot attached to the model
+   * context (story 3.3). Loop-internal only — never persisted, never part of
+   * `assistantText` or the stored messages (AD-6).
+   */
+  imageUrl?: string;
 }
 
 /** Row of the Dexie `conversations` table (written only by the background, AD-6). */

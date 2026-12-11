@@ -123,7 +123,7 @@ Deterministic background code owns every safety-critical path: confirmation-gate
 | Tool-call ids | uuid per call; results reference the call id |
 | Error envelope | `{ step, message }` surfaced in the panel; raw provider bodies are never logged |
 | Timestamps | ISO 8601 UTC |
-| Setting keys | `provider.preset`, `provider.apiKey`, `provider.model`, `provider.baseUrl`, `gate.confirmEnabled`, `gate.autoApprove.navigation`, `gate.autoApprove.search`, `gate.autoApprove.pageActions`, `budget.pageTokens`, `budget.summaryThreshold`, `budget.maxToolCalls`, `search.engine` |
+| Setting keys | `provider.preset`, `provider.apiKey`, `provider.model`, `provider.baseUrl`, `provider.vision`, `gate.confirmEnabled`, `gate.autoApprove.navigation`, `gate.autoApprove.search`, `gate.autoApprove.pageActions`, `budget.pageTokens`, `budget.summaryThreshold`, `budget.maxToolCalls`, `search.engine` |
 
 ## Stack
 

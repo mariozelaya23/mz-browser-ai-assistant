@@ -41,6 +41,7 @@ const settings: AppSettings = {
     apiKey: 'test-key',
     model: 'test-model',
     baseUrl: 'https://example.com/v1',
+    vision: true,
   },
   gate: {
     confirmEnabled: false,
@@ -69,6 +70,12 @@ describe('loadSettings', () => {
     await chrome.storage.local.set({ [SETTING_KEYS.confirmEnabled]: 'yes' });
     const loaded = await loadSettings();
     expect(loaded.gate.confirmEnabled).toBe(DEFAULT_SETTINGS.gate.confirmEnabled);
+  });
+
+  it('coerces a non-boolean vision flag back to false (story 3.3)', async () => {
+    await chrome.storage.local.set({ [SETTING_KEYS.vision]: 'yes' });
+    const loaded = await loadSettings();
+    expect(loaded.provider.vision).toBe(false);
   });
 
   it('coerces non-boolean auto-approve values back to false', async () => {
@@ -126,6 +133,7 @@ describe('saveSettings / loadSettings round-trip', () => {
       [SETTING_KEYS.apiKey]: 'test-key',
       [SETTING_KEYS.model]: 'test-model',
       [SETTING_KEYS.baseUrl]: 'https://example.com/v1',
+      [SETTING_KEYS.vision]: true,
       [SETTING_KEYS.confirmEnabled]: false,
       [SETTING_KEYS.autoApproveNavigation]: true,
       [SETTING_KEYS.autoApproveSearch]: false,

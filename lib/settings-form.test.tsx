@@ -53,6 +53,12 @@ describe('SettingsForm auto-approve toggles (E03-REQ-14)', () => {
     }
   });
 
+  it('renders the vision capability checkbox (story 3.3)', () => {
+    const html = render(false);
+    expect(html).toContain('Model supports vision (enables screenshots)');
+    expect(toggleDisabled(html, 'Model supports vision (enables screenshots)')).toBe(false);
+  });
+
   it('disables the auto-approve toggles while the master gate is off', () => {
     const html = render(false);
     for (const label of AUTO_APPROVE_LABELS) {

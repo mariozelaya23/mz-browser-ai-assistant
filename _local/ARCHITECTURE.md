@@ -175,6 +175,18 @@ re-validates through `openHttpLink` and opens `chrome.tabs.create({ active: true
 non-http(s) targets. Markdown images render as alt text only (no remote loads). `MarkdownContent` is
 memoized so the working-indicator ticker does not re-parse completed messages.
 
+Story 3.3 (2026-12-11) completed the tool set with vision-gated screenshots (E03-REQ-10/11):
+`provider.vision` is a manual per-model setting (Settings checkbox "Model supports vision (enables
+screenshots)"). The registry declares one read-only `screenshot` tool with `requiresVision: true`;
+`toolSchemas({ vision })` omits it for non-vision models and dispatch refuses a hallucinated call as
+defense in depth. For a vision model the background captures the visible active tab through
+`lib/screenshot.ts` (`captureActiveTab`: blocked/non-http(s) pages refused before the capture call,
+`chrome.tabs.captureVisibleTab` JPEG quality 70, data-URL validation), and the agent loop attaches
+the image after the tool batch as a user-role `imageUrl` message whose text part is a labeled
+`<page_data status="screenshot">` data block (AD-3/INV-3); `lib/client.ts` serializes it to OpenAI
+`text` + `image_url` content parts. The image is loop-internal and never persisted (AD-6). No new
+dependency.
+
 Live-test fix #30 (2026-12-11): `lib/client.ts` now serializes the loop's messages to the provider
 wire format (`toolCalls` → `tool_calls`, `toolCallId` → `tool_call_id`) and assigns a generated
 `call_<uuid>` id when a streamed tool call omits one. Live testing showed the gateway rejected every
@@ -199,9 +211,10 @@ new default for a stored 10. The field remains editable in Settings. See
 `plan-33-raise-tool-call-cap.md`.
 
 Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web_search`,
-`click`, `type`, `scroll`; optional `screenshot` (vision models only; decision in FOLLOWUP).
+`click`, `type`, `scroll`, and `screenshot` (vision models only via `provider.vision`).
 Registry status: `get_page` (2.1), `navigate`/`open_tab`/`web_search`/`list_tabs`/`switch_tab` (3.1),
-per-category auto-approve (3.4), `click`/`type`/`scroll` (3.2); `screenshot` (3.3) is not built.
+per-category auto-approve (3.4), `click`/`type`/`scroll` (3.2), `screenshot` (3.3). The MVP tool set
+is complete.
 
 Improvement backlog (planned 2026-12-11; refined stories 1.3–1.5 in epic-chat-core, built in lane
 order 1.3 → 1.4 → 1.5 before story 3.3): a panel-side send queue for messages typed during a turn
@@ -209,7 +222,8 @@ order 1.3 → 1.4 → 1.5 before story 3.3): a panel-side send queue for message
 optional reasoning deltas — display-only, never persisted (1.4, E01-REQ-06 — **built 2026-12-11**);
 sanitized Markdown rendering for assistant bubbles with http(s)-only link opening via the background
 (1.5, E01-REQ-07, INV-3 — **built 2026-12-11**; `react-markdown` 10.1.0 + `remark-gfm` 4.0.1 pinned
-in §Stack). The improvement lane is complete; story 3.3 (screenshots) is the last unbuilt story.
+in §Stack). The improvement lane is complete and story 3.3 (screenshots) is built; all 8 stories are
+done — Phase 5 (verify & document) is next.
 
 ## Context, memory, token budget
 
@@ -240,6 +254,10 @@ in §Stack). The improvement lane is complete; story 3.3 (screenshots) is the la
   text-described targets (visible text, labels, placeholders) and dispatches synthetic events; gated
   under the `page-actions` category; blocked pages are refused before any content-script message;
   synthetic-event resistance remains an accepted limitation (FOLLOWUP #7).
+- Screenshots (story 3.3, 2026-12-11): read-only and vision-gated (`provider.vision`), no gate prompt;
+  captures only the visible active tab, refusing blocked/non-http(s) pages before the capture call;
+  the image is attached as labeled `<page_data status="screenshot">` data in the model context and is
+  never persisted.
 - Action log in transcript: `[Action] tool → target — done|declined|refused|failed|auto-approved`
   lines stream with the assistant text and persist with successful turns; durability on failed turns
   is deferred.
@@ -290,8 +308,10 @@ host_permissions `<all_urls>` (page read/act + provider fetch without CORS issue
 
 ## Phase 2 decisions recorded (2026-12-09)
 
-- Screenshot tool: **included**, offered only when the selected model supports vision
-  (vision support = per-model flag in preset data, build-time confirmation flagged in story 3.3).
+- Screenshot tool: **included**, offered only when the selected model supports vision. Implemented
+  2026-12-11 (story 3.3) as the manual `provider.vision` settings flag (model lists are not uniform
+  about capability metadata; no runtime probe), with blocked/non-http(s) capture refusal and the
+  image attached as labeled data; never persisted.
 - web_search default engine: **DuckDuckGo** (`https://duckduckgo.com/?q=`), configurable via
   `search.engine`; it opens the results URL in a tab (cross-browser, no parsing).
 - Gated action set: exactly navigate, open_tab, web_search, click, type, scroll;

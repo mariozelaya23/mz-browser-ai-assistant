@@ -21,7 +21,7 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
 | 1 | Bootstrap | git init; BMad V7 skills (core-tools + method) installed; `bmad setup`; `_local/` docs; first commit | Repo initialized, BMad setup `current: true`, docs committed | **done** (2026-12-09) |
 | 2 | BMad planning | `bmad-project-context` (AGENTS.md, deferred from Phase 1); initiative spec, architecture doc, epic/story tickets in `_bmad-output/` | User reviews and approves planning artifacts | **done** (2026-12-09 — artifacts committed; exit = user approval, next conversation) |
 | 3 | Scaffold | WXT + React + TypeScript extension project; deps (dexie); side panel + background + content script entrypoints skeleton — folds into story 1.1 (`epic-chat-core`) | `npm run dev` builds; extension loads unpacked in Chrome | **done** (2026-12-09 — story 1.1 built, verified, and hitl-confirmed: a real OpenCode Go key streamed a reply in Chrome; Dexie deferred to story 1.2) |
-| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **in progress** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; story 3.2 built 2026-12-10 — click/type/scroll page actions, page-actions auto-approve active; story 1.3 built 2026-12-11 — panel-side send queue; story 1.4 built 2026-12-11 — working indicator with elapsed/activity/reasoning; story 1.5 built 2026-12-11 — sanitized Markdown rendering; next: story 3.3 (screenshot), the last epic-3 story) |
+| 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **done** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; story 3.2 built 2026-12-10 — click/type/scroll page actions; story 1.3 built 2026-12-11 — panel-side send queue; story 1.4 built 2026-12-11 — working indicator; story 1.5 built 2026-12-11 — sanitized Markdown; story 3.3 built 2026-12-11 — vision-gated screenshots; all 8 stories built) |
 | 5 | Verify & document | typecheck, tests, lint; manual test checklist; usage docs; Firefox load check | Clean build + checklist passed; docs updated | pending |
 
 ## Notes
@@ -225,6 +225,22 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   (`tickets/epic-chat-core/tickets/story-assistant-output-renders-as-sanitized-markdown-plan.md`).
   Ticket hitl is false; the formatted-reply/link/injection live demo is optional. Next (last story):
   story 3.3 (vision-gated screenshots), then Phase 5.
+- Phase 4 / story 3.3 (2026-12-11): built via `bmad-build` — vision-gated screenshots
+  (E03-REQ-10/11), completing the MVP tool set. `provider.vision` is a manual per-model setting
+  (Settings checkbox "Model supports vision (enables screenshots)"). The registry declares a
+  read-only `screenshot` tool with `requiresVision`; `toolSchemas({ vision })` omits it for
+  non-vision models and dispatch refuses a hallucinated call. On a vision request, `lib/screenshot.ts`
+  captures the visible active tab (`chrome.tabs.captureVisibleTab`, JPEG quality 70) after refusing
+  blocked/non-http(s) pages, and the agent loop attaches the image after the tool batch as a
+  user-role `imageUrl` message whose text is a labeled `<page_data status="screenshot">` data block
+  (AD-3/INV-3); `lib/client.ts` serializes it to OpenAI `text` + `image_url` parts. The image is
+  loop-internal and never persisted (AD-6). The system prompt now names attached screenshots as
+  data. New `lib/screenshot.test.ts` plus registry/agent-loop/client/settings/form tests. Verified
+  green: typecheck, 244 Vitest tests (15 files), lint, build, INV-1 grep. Quick-lens review: 5
+  findings → 3 patches (delimited screenshot data, http(s) capture policy, read-only `needs` check),
+  2 false; 0 deferred. Plan status `built`
+  (`tickets/epic-browser-actions/tickets/story-vision-gated-screenshots-plan.md`). Ticket hitl is
+  false; the vision-model live demo is optional. Next: Phase 5 (verify & document).
 
 ## Backlog — user-requested improvements (2026-12-11)
 

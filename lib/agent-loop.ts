@@ -9,7 +9,7 @@
 // are loop-internal and never persisted.
 
 import { streamChatCompletion } from '@/lib/client';
-import { buildTurnContext, unavailablePageNote, wrapPageData } from '@/lib/context';
+import { buildTurnContext, unavailablePageNote, wrapPageData, wrapScreenshotData } from '@/lib/context';
 import { applyRollingSummary } from '@/lib/summary';
 import { dispatchTool, toolSchemas, type ConfirmDecision, type PageActionOperations, type TabOperations } from '@/lib/tools';
 import type { ActionCategory, AppSettings, ChatMessage, PageExtraction } from '@/types';
@@ -74,7 +74,7 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
   const page = await options.extractPage().catch(() => null);
   const pageBlock = page ? wrapPageData(page, budget.pageTokens) : unavailablePageNote();
   const messages: ChatMessage[] = buildTurnContext(history, pageBlock);
-  const tools = toolSchemas();
+  const tools = toolSchemas({ vision: options.settings.provider.vision });
 
   let assistantText = '';
   let callsUsed = 0;
@@ -104,6 +104,7 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
 
     messages.push({ role: 'assistant', content: roundContent, toolCalls });
     let capped = false;
+    const screenshots: string[] = [];
     for (const call of toolCalls) {
       if (callsUsed >= budget.maxToolCalls) {
         // Past the cap (E02-REQ-07): still pair every requested call with a
@@ -124,6 +125,7 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
         tabs: options.tabs,
         pageActions: options.pageActions,
         searchEngine: options.settings.search.engine,
+        vision: options.settings.provider.vision,
         gate: {
           confirmEnabled: options.settings.gate.confirmEnabled,
           autoApprove: options.settings.gate.autoApprove,
@@ -148,6 +150,19 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
         options.onDelta(chunk);
       }
       messages.push({ role: 'tool', toolCallId: call.id, content: result.content });
+      if (result.image) {
+        screenshots.push(result.image);
+      }
+    }
+    // Attach captured screenshots after the whole batch so every tool result
+    // still immediately follows its assistant `tool_calls` message (story 3.3).
+    // The image is page-derived data (INV-3) and stays loop-internal.
+    for (const image of screenshots) {
+      messages.push({
+        role: 'user',
+        content: wrapScreenshotData(),
+        imageUrl: image,
+      });
     }
     if (capped) {
       // Budget spent: ask for one final answer with tools disabled so the turn

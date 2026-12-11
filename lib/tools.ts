@@ -42,6 +42,8 @@ export interface ToolContext {
   pageActions?: PageActionOperations;
   /** URL prefix for web_search; blank = DuckDuckGo (E03-REQ-06). */
   searchEngine: string;
+  /** Manual per-model vision flag (story 3.3, E03-REQ-10): enables `screenshot`. */
+  vision?: boolean;
   /** Confirmation gate (AD-4): persisted settings + panel confirm requester. */
   gate?: {
     confirmEnabled: boolean;
@@ -80,6 +82,12 @@ export interface TabOperations {
   activateTab(tabId: number): Promise<string>;
   /** Resolves the tab's url/title, or null when the id is unknown. */
   get(tabId: number): Promise<{ title: string; url: string } | null>;
+  /**
+   * Captures the visible active tab as a `data:image/...` URL (story 3.3,
+   * E03-REQ-11); rejects for browser-internal/unavailable pages (INV-4) or a
+   * failed capture.
+   */
+  captureVisibleTab(): Promise<string>;
 }
 
 /**
@@ -113,6 +121,10 @@ interface ToolDefinition {
    * (story 3.2). Tab tools need `tabs`; page-action tools need `pageActions`.
    */
   needs?: 'tabs' | 'pageActions';
+  /** Vision-only tool (story 3.3): filtered from schemas and refused unless `ctx.vision`. */
+  requiresVision?: boolean;
+  /** Executor returns a data URL to attach as an image rather than literal text. */
+  imageResult?: boolean;
   parameters: ChatCompletionTool['function']['parameters'];
   /** Sync pre-flight: argument shape + URL policy. Null passes. */
   validate?: (args: Record<string, unknown>, ctx: ToolContext) => ToolValidation | null;
@@ -131,6 +143,19 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
     async execute(_args, ctx) {
       const page = await ctx.extractPage().catch(() => null);
       return page ? wrapPageData(page, ctx.pageTokens) : unavailablePageNote();
+    },
+  },
+  screenshot: {
+    name: 'screenshot',
+    description:
+      'Capture the visible tab as an image and attach it to this conversation so you can see the page (vision models only). Use when the user asks what you see or when visual layout matters.',
+    mutates: false,
+    requiresVision: true,
+    imageResult: true,
+    needs: 'tabs',
+    parameters: { type: 'object', properties: {} },
+    async execute(_args, ctx) {
+      return requireTabs(ctx).captureVisibleTab();
     },
   },
   navigate: {
@@ -395,16 +420,18 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
   },
 };
 
-/** Model-facing tool schemas — registry output only (AD-7). */
-export function toolSchemas(): ChatCompletionTool[] {
-  return Object.values(TOOL_REGISTRY).map((tool) => ({
-    type: 'function',
-    function: {
-      name: tool.name,
-      description: tool.description,
-      parameters: tool.parameters,
-    },
-  }));
+/** Model-facing tool schemas — registry output only (AD-7). Vision-only tools (story 3.3) are offered only when `vision` is true. */
+export function toolSchemas(options: { vision?: boolean } = {}): ChatCompletionTool[] {
+  return Object.values(TOOL_REGISTRY)
+    .filter((tool) => !tool.requiresVision || options.vision === true)
+    .map((tool) => ({
+      type: 'function',
+      function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.parameters,
+      },
+    }));
 }
 
 /**
@@ -436,6 +463,8 @@ export function wrapTabsData(lines: string[]): string {
 export interface ToolDispatchResult {
   content: string;
   log: string | null;
+  /** Data URL for an image-returning tool (story 3.3); loop-internal, never persisted. */
+  image?: string;
 }
 
 function requireTabs(ctx: ToolContext): TabOperations {
@@ -525,8 +554,20 @@ export async function dispatchTool(
 ): Promise<ToolDispatchResult> {
   const tool = TOOL_REGISTRY[name];
   if (!tool) {
+    const available = Object.values(TOOL_REGISTRY)
+      .filter((candidate) => !candidate.requiresVision || ctx.vision === true)
+      .map((candidate) => candidate.name);
     return {
-      content: `Error: unknown tool "${name}". Available tools: ${Object.keys(TOOL_REGISTRY).join(', ')}.`,
+      content: `Error: unknown tool "${name}". Available tools: ${available.join(', ')}.`,
+      log: null,
+    };
+  }
+
+  // Defense in depth for the schema filter (story 3.3): a hallucinated
+  // vision-only call never reaches an executor on a non-vision model.
+  if (tool.requiresVision && ctx.vision !== true) {
+    return {
+      content: `Error: ${name} is only available when the selected model supports vision.`,
       log: null,
     };
   }
@@ -559,11 +600,11 @@ export async function dispatchTool(
     return { content, log };
   }
 
-  let autoApproved = false;
-  if (tool.mutates) {
-    // Pre-gate availability check for the tool's dependency (story 3.2): a
-    // mutating tool never prompts for something that cannot run.
-    const needs = tool.needs ?? 'tabs';
+  // Pre-execution availability check for the tool's dependency (story 3.2/3.3):
+  // a tool never runs (or prompts) for something that cannot run. Mutating
+  // tools default to the tabs dependency; read-only tools declare theirs.
+  const needs = tool.needs ?? (tool.mutates ? 'tabs' : undefined);
+  if (needs) {
     const available = needs === 'pageActions' ? ctx.pageActions : ctx.tabs;
     if (!available) {
       const what = needs === 'pageActions' ? 'page actions' : 'browser tab operations';
@@ -572,6 +613,10 @@ export async function dispatchTool(
         log: null,
       };
     }
+  }
+
+  let autoApproved = false;
+  if (tool.mutates) {
     if (ctx.gate?.confirmEnabled) {
       const category = tool.category ?? null;
       // Auto-approved categories skip the prompt (E03-REQ-12); a tool without
@@ -597,15 +642,25 @@ export async function dispatchTool(
   }
 
   try {
-    const content = await tool.execute(args, ctx);
+    const rawContent = await tool.execute(args, ctx);
+    if (tool.imageResult && !rawContent.startsWith('data:image/')) {
+      throw new Error('the screenshot capture returned no image');
+    }
+    const content = tool.imageResult
+      ? 'Captured the visible tab as an image; it is attached to the conversation context.'
+      : rawContent;
     // Read-only tools normally leave no action log, but a blocked-target
     // refusal is a transcript-worthy attempt (E03-REQ-04).
-    if (!tool.mutates && content.startsWith('Refused:') && tool.target) {
+    if (!tool.mutates && !tool.imageResult && content.startsWith('Refused:') && tool.target) {
       return { content, log: `[Action] ${name} → ${target} — refused: ${content.slice(9)}` };
     }
     const outcome = autoApproved ? 'auto-approved' : 'done';
     const log = tool.mutates ? `[Action] ${name} → ${target} — ${outcome}: ${content}` : null;
-    return { content, log };
+    return {
+      content,
+      log,
+      ...(tool.imageResult ? { image: rawContent } : {}),
+    };
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'unknown error';
     return {

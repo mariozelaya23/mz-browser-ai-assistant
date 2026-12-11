@@ -14,9 +14,15 @@
 
 ## New follow-ups from Phase 2 planning
 
-19. **Vision-support detection** — story 3.3 assumes a per-model vision flag in preset data (no
-    runtime probe); confirm at build whether provider model lists expose capability, else keep the
-    manual flag. Owner: epic-browser-actions build.
+19. **Vision-support detection** — **RESOLVED 2026-12-11 (story 3.3):** provider model lists are not
+    uniform about capability metadata, so vision stays a manual per-model setting — a
+    `provider.vision` checkbox in Settings ("Model supports vision (enables screenshots)"). The
+    registry filters `screenshot` out of non-vision schemas and dispatch refuses a hallucinated call;
+    the background captures the visible active tab (JPEG q70) only for http(s) pages and attaches
+    the image as labeled data. A runtime capability probe remains a future option if a provider's
+    list exposes reliable modality data. Plan:
+    `_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-vision-gated-screenshots-plan.md`
+    (built). The live vision-model demo stays optional.
 20. **Budget defaults to confirm** — **RESOLVED 2026-12-09 (story 2.2):** all defaults sanity-checked
     and made settings-driven. Max tool calls/turn: default 10 (`budget.maxToolCalls`; cap hit completes
     the turn with a visible partial-results report). Page budget: default 8000 tokens

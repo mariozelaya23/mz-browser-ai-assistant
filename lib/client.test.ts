@@ -8,6 +8,7 @@ import {
   USER_AGENT,
 } from './client';
 import type { ChatCompletionTool, ChatMessage } from '@/types';
+import { wrapScreenshotData } from './context';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -483,6 +484,56 @@ describe('streamChatCompletion', () => {
     const call = result.toolCalls[0];
     expect(call?.function.name).toBe('get_page');
     expect(call?.id).toMatch(/^call_/);
+  });
+
+  it('serializes a loop-internal imageUrl as text + image_url content parts', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      sseResponse(['data: {"choices":[{"delta":{"content":"seen"}}]}\n\ndata: [DONE]\n\n']),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const loopMessages: ChatMessage[] = [
+      { role: 'user', content: 'what do you see?' },
+      {
+        role: 'assistant',
+        content: '',
+        toolCalls: [
+          { id: 'call-1', type: 'function', function: { name: 'screenshot', arguments: '{}' } },
+        ],
+      },
+      { role: 'tool', toolCallId: 'call-1', content: 'Captured the visible tab as an image.' },
+      {
+        role: 'user',
+        content: wrapScreenshotData(),
+        imageUrl: 'data:image/jpeg;base64,SHOT',
+      },
+    ];
+
+    await streamChatCompletion({
+      preset: 'opencode-go',
+      apiKey: 'k',
+      model: 'm',
+      sessionId: 's',
+      messages: loopMessages,
+      onDelta: () => undefined,
+    });
+
+    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
+    expect(body.messages[3]).toEqual({
+      role: 'user',
+      content: [
+        {
+          type: 'text',
+          text: wrapScreenshotData(),
+        },
+        {
+          type: 'image_url',
+          image_url: { url: 'data:image/jpeg;base64,SHOT' },
+        },
+      ],
+    });
+    // The loop-internal camelCase field never reaches the provider.
+    expect(body.messages[3].imageUrl).toBeUndefined();
   });
 });
 

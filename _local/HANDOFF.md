@@ -202,7 +202,6 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   over-promising schema wording), 2 false, 0 deferred. Plan status `built`
   (`tickets/epic-browser-actions/tickets/story-click-type-and-scroll-on-the-page-plan.md`). Ticket
   hitl is false — unit tests carry acceptance; the manual demos (FOLLOWUP #22/#24) are recommended.
-  Story 3.3 is NOT built.
 - **Post-3.2 fix (2026-12-11): mid-stream connection loss.** The panel's "Connection to the
   assistant was lost" banner fired during long turns: Chrome recycles the MV3 worker after ~30s
   without events, and quiet gaps exceeded it (the rolling-summary provider pass forwards no panel
@@ -252,7 +251,7 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   bubble; `connectPort()` moved inside the effect's `try` so an invalidated-context throw cannot
   crash the panel), 2 false; 0 deferred. Plan status `built`
   (`tickets/epic-chat-core/tickets/story-messages-sent-during-a-turn-queue-and-send-in-order-plan.md`).
-  Ticket hitl is false; the manual queue demo is recommended. Story 3.3 is NOT built.
+  Ticket hitl is false; the manual queue demo is recommended.
 - **Live-test fix #30: tool calls failed the second provider round (2026-12-11):** live testing (side
   panel against a real key) showed every turn that used a tool ending in
   `HTTP 400: messages[4].tool_call_id: expected a non-empty string` after the first tool executed —
@@ -313,42 +312,41 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   `built`
   (`tickets/epic-chat-core/tickets/story-assistant-output-renders-as-sanitized-markdown-plan.md`).
   Ticket hitl is false; the formatted-reply/link/injection live demo is optional.
+- **Story 3.3 "Vision-gated screenshots" built (2026-12-11):** the last MVP story. `provider.vision`
+  is a manual per-model setting (Settings checkbox "Model supports vision (enables screenshots)").
+  The registry declares a read-only `screenshot` tool with `requiresVision`; `toolSchemas({ vision })`
+  omits it for non-vision models and dispatch refuses a hallucinated call. `lib/screenshot.ts`
+  captures the visible active tab (`chrome.tabs.captureVisibleTab`, JPEG quality 70) after refusing
+  blocked/non-http(s) pages (INV-4), and the agent loop attaches the image after the tool batch as a
+  user-role `imageUrl` message whose text part is a labeled `<page_data status="screenshot">` data
+  block (AD-3/INV-3); `lib/client.ts` serializes it to OpenAI `text` + `image_url` parts. The image is
+  loop-internal and never persisted (AD-6); the system prompt names attached screenshots as data. New
+  `lib/screenshot.test.ts` plus registry/agent-loop/client/settings/form tests. Verified green:
+  typecheck, 244 Vitest tests (15 files), lint, build, INV-1 grep. Quick-lens review: 5 findings → 3
+  patches (delimited screenshot data, http(s) capture policy, read-only `needs` check), 2 false, 0
+  deferred. Plan status `built`
+  (`tickets/epic-browser-actions/tickets/story-vision-gated-screenshots-plan.md`). Ticket hitl is
+  false; the vision-model live demo is optional. All 8 stories are built.
 
-## Next conversation: build story 3.3, then Phase 5
+## Next conversation: Phase 5 (verify & document)
 
-Story 1.5 (sanitized Markdown) is built, verified green, reviewed, and committed (2026-12-11); the
-improvement lane (1.3 → 1.4 → 1.5) is complete. The only remaining story is 3.3, then Phase 5. The
-extension is public as MZ browser AI Assistant.
-
-Build order:
-
-1. **Story 3.3 "Vision-gated screenshots"** — `bmad-build` ref `3.3` (file
-   `_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-vision-gated-screenshots.md`).
-   E03-REQ-10/11: the `screenshot` tool is registered but offered only when the selected model
-   supports vision; a vision request captures the visible tab and attaches the image to the model
-   context; non-vision models never see the tool. Read-only — no gate prompt; INV-4 still applies to
-   which tabs can be captured meaningfully. Build-time open item: confirm whether provider model
-   lists expose a vision capability, else keep a per-model vision flag in settings/preset data
-   (FOLLOWUP #19). Pin any new dependency in the arch spine §Stack.
-
-Then **Phase 5 (verify & document)**: full typecheck/tests/lint/build, the manual demo checklist
-covering OKR-1..3 plus blocked-URL/decline paths and the optional 1.3/1.4/1.5 demos, usage docs, and
-a Firefox load check. Story 3.3 is its own `bmad-build` run with a plan checkpoint; unit tests carry
-acceptance (ticket hitl false). Load-unpacked and real-key steps are human; the optional manual demos
-(FOLLOWUP #22/#24/#27, story 1.5 formatted reply) and the #28 real-key behavior check can be folded
-into one live session or skipped. Tree note: `tickets.py next` still lists 3.x as blocked by the
-epic-page-reading gate — a tree formality; the real dependencies are complete, and `bmad-build`
-accepts explicitly named tickets. Follow phase rules each phase: implement → test → commit only if
+Stories 1.1–1.5, 2.1–2.2, and 3.1–3.4 are built, reviewed, and committed. The MVP tool set is
+complete; Phase 5 is the remaining phase: run the full checks, execute the manual demo checklist
+(OKR-1..3 plus blocked-URL/decline/auto-approve paths and the optional 1.3 queue, 1.4 reasoning, 1.5
+formatted reply/link/injection, and 3.3 vision-screenshot demos), refresh the usage docs (README),
+and verify a Firefox build/load. Load-unpacked and real-key steps are human; the optional manual
+demos can be folded into one live session or skipped. Follow phase rules: verify → commit only if
 clean → update all four `_local/` docs → handoff instructions. A fresh invocation:
 
-> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 1.1/1.2/1.3/1.4/1.5, 2.1/2.2, and
-> 3.1/3.2/3.4 are built and committed; the keepalive fix, improvement fix #28, and live-test fixes #30
-> (tool-call wire format), #31 (read opened tabs), #32 (read after open + answer at the cap) and #33
-> (raised tool-call cap) are in; the extension is public as MZ browser AI Assistant.
-> Build story 3.3 (vision-gated screenshots) via `bmad-build` — the last unbuilt story — then run
-> Phase 5 (verify & document), unless the user directs otherwise. Load-unpacked and real-key steps
-> are human (hitl); optional manual demos can be folded in or skipped. Follow phase rules:
-> implement → test → commit only if clean → update all four `_local/` docs → handoff instructions.
+> Read `_local/HANDOFF.md` and `_local/TODO.md` first. All 8 stories (1.1/1.2/1.3/1.4/1.5, 2.1/2.2,
+> 3.1/3.2/3.3/3.4) are built and committed; the keepalive fix, improvement fix #28, and live-test
+> fixes #30 (tool-call wire format), #31 (read opened tabs), #32 (read after open + answer at the cap)
+> and #33 (raised tool-call cap) are in; the extension is public as MZ browser AI Assistant.
+> Run Phase 5 (verify & document): full typecheck/tests/lint/build, the manual demo checklist
+> covering OKR-1..3 plus blocked-URL/decline/auto-approve paths, usage docs, and the Firefox build/load
+> check, unless the user directs otherwise. Load-unpacked and real-key steps are human (hitl);
+> optional manual demos can be folded in or skipped. Follow phase rules: verify → commit only if
+> clean → update all four `_local/` docs → handoff instructions.
 
 ## Pointers
 

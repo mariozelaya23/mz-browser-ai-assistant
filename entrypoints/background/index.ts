@@ -10,6 +10,7 @@ import { runAgentTurn } from '@/lib/agent-loop';
 import { isBlockedPageUrl } from '@/lib/context';
 import { listConversations, loadMessages, persistTurn } from '@/lib/db';
 import { openHttpLink } from '@/lib/links';
+import { captureActiveTab } from '@/lib/screenshot';
 import { loadSettings } from '@/lib/settings';
 import { setPanelBehaviorOnActionClick } from '@/lib/platform';
 import type { ConfirmDecision, TabOperations } from '@/lib/tools';
@@ -162,6 +163,12 @@ function createTabOperations(): TabOperations {
       } catch {
         return null;
       }
+    },
+    async captureVisibleTab() {
+      return captureActiveTab({
+        query: () => chrome.tabs.query({ active: true, lastFocusedWindow: true }),
+        capture: (windowId, options) => chrome.tabs.captureVisibleTab(windowId, options),
+      });
     },
   };
 }

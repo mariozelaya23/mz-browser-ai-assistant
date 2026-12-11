@@ -9,12 +9,14 @@ Built with TypeScript, [WXT](https://wxt.dev/), React, and Manifest V3 for Chrom
 - **Chat with your chosen provider** — OpenCode Go, OpenRouter, or any OpenAI-compatible endpoint with a custom base URL.
 - **Page-aware answers** — the active tab's visible text is extracted per turn, wrapped as data, and truncated to a token budget.
 - **Browser actions** — `navigate`, `open_tab`, `web_search`, `list_tabs`, and `switch_tab`.
+- **Page interaction** — `click`, `type`, and `scroll` act on the active page through its visible text, labels, and placeholders.
+- **Vision-gated screenshots** — enable "Model supports vision" in Settings and the assistant can capture the visible tab to see the page; non-vision models never get the tool.
 - **Confirmation gate (default ON)** — mutating actions ask before running; declines are logged and the conversation continues.
 - **Auto-approve by category** — opt in to skip prompts for navigation & tabs, web search, or page actions, either in Settings or with "Don't ask again" on a confirmation prompt.
 - **Persistent conversations** — conversations and messages are stored locally in IndexedDB (Dexie) and resume after a restart.
 - **Long-conversation budgets** — configurable page-text truncation, rolling summaries, and a per-turn tool-call cap.
-
-Not built yet: `click` / `type` / `scroll` page interaction, and screenshots for vision models.
+- **Rich assistant output** — sanitized Markdown rendering (headings, lists, code, tables, links); links open in a new tab.
+- **Live progress** — elapsed time, current activity, and streamed reasoning while a turn runs.
 
 ## Requirements
 
@@ -43,7 +45,7 @@ WXT opens a browser with the extension loaded; the side panel is available from 
 
 1. Open the side panel and click **Settings**.
 2. Pick a provider preset (OpenCode Go, OpenCode Pay-as-you-go, OpenRouter, or Custom).
-3. Paste your API key, load the model list, choose a model, and save.
+3. Paste your API key, load the model list, choose a model, and save. Enable **Model supports vision** if the model accepts images (this offers the screenshot tool).
 4. Ask a question — for example, "What is this page about?" or "Open a new tab and search for flights to San Salvador."
 
 API keys are stored only in `chrome.storage.local` on your machine. Nothing is sent anywhere except the provider you configure.
