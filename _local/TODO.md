@@ -171,6 +171,12 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   `lib/client.test.ts`. Verified green (199 Vitest tests, typecheck, lint, build); committed. A live
   real-key tool round-trip re-test remains the hitl probe (FOLLOWUP #4b). Plan:
   `plan-30-tool-call-wire-format.md`.
+- Live-test fix #31 (2026-12-11): a research-style turn burned all 10 tool calls on repeated
+  `web_search`/`open_tab` and stopped on the partial cap without answering — the model wasn't told
+  the opened tab is active and readable via `get_page`. Added one system-prompt sentence +
+  clarified the `get_page`/`open_tab`/`web_search` descriptions (opened pages become the active tab →
+  read with `get_page`; search once; answer when you have enough); 200 tests green; committed. A live
+  re-test remains. Plan: `plan-31-read-opened-tabs.md`.
 - Post-3.2 fix (2026-12-11): mid-stream "Connection to the assistant was lost" banner. Root cause:
   Chrome recycles the MV3 worker after ~30s without events, and quiet turn gaps exceeded that — the
   rolling-summary provider pass forwards no panel traffic, and slow first tokens, tool rounds, and

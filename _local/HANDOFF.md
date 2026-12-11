@@ -263,6 +263,14 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   the body shape and the fallback id. Verified green (199 Vitest tests, typecheck, lint, build);
   committed. A live real-key tool round-trip re-test is the remaining hitl probe (FOLLOWUP #4b).
   Plan: `_bmad-output/initiative-browser-ai-assistant/plan-30-tool-call-wire-format.md`.
+- **Live-test fix #31: assistant stalled after opening tabs (2026-12-11):** a research-style turn spent
+  all 10 tool calls on repeated `web_search`/`open_tab` and ended on the partial cap without answering.
+  The opened tab is already active (`chrome.tabs.create({ active: true })`) and `get_page` reads the
+  active tab, but the prompt/descriptions never told the model. Added one `SYSTEM_PROMPT` sentence and
+  clarified the `get_page`/`open_tab`/`web_search` descriptions (opened pages become the active tab →
+  read with `get_page`; search once; answer when you have enough). `lib/context.test.ts` pins it; 200
+  tests green. A live re-test remains. Plan:
+  `_bmad-output/initiative-browser-ai-assistant/plan-31-read-opened-tabs.md`.
 
 ## Next conversation: build stories 1.4 → 1.5, then story 3.3
 
@@ -298,13 +306,13 @@ rules each phase: implement → test → commit only if clean → update all fou
 handoff instructions. A fresh invocation:
 
 > Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 1.1/1.2/1.3, 2.1/2.2, and 3.1/3.2/3.4
-> are built and committed; the keepalive fix, improvement fix #28, and tool-call wire-format fix #30
-> are in; the extension is public as MZ browser AI Assistant. Build the remaining improvement-lane
-> stories in order via `bmad-build` — 1.4 (richer working indicator), 1.5 (sanitized Markdown
-> rendering) — then story 3.3 (vision-gated screenshots), unless the user directs otherwise.
-> Load-unpacked and real-key steps are human (hitl); optional manual demos can be folded in or
-> skipped. Follow phase rules: implement → test → commit only if clean → update all four `_local/`
-> docs → handoff instructions.
+> are built and committed; the keepalive fix, improvement fix #28, and live-test fixes #30 (tool-call
+> wire format) and #31 (read opened tabs) are in; the extension is public as MZ browser AI Assistant.
+> Build the remaining improvement-lane stories in order via `bmad-build` — 1.4 (richer working
+> indicator), 1.5 (sanitized Markdown rendering) — then story 3.3 (vision-gated screenshots), unless
+> the user directs otherwise. Load-unpacked and real-key steps are human (hitl); optional manual demos
+> can be folded in or skipped. Follow phase rules: implement → test → commit only if clean → update
+> all four `_local/` docs → handoff instructions.
 
 ## Pointers
 

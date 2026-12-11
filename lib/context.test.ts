@@ -114,6 +114,12 @@ describe('buildTurnContext (INV-3 / DATA_WRAPPER)', () => {
     expect(SYSTEM_PROMPT).toContain('do not retry it');
   });
 
+  it('explains the tab flow: opened pages become active and are read with get_page (#31)', () => {
+    expect(SYSTEM_PROMPT).toContain('get_page');
+    expect(SYSTEM_PROMPT).toContain('active tab');
+    expect(SYSTEM_PROMPT).toContain('repeating similar searches');
+  });
+
   it('appends the page block as a trailing user message after the history', () => {
     const context = buildTurnContext(history, wrapPageData(page));
     expect(context).toHaveLength(3);

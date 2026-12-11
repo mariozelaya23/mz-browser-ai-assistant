@@ -125,7 +125,7 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
   get_page: {
     name: 'get_page',
     description:
-      'Read the current live page (title, URL and rendered text). Use when the answer needs up-to-date page content.',
+      'Read the active page (title, URL and rendered text). After navigate, open_tab, or web_search the page you opened is the active tab — call this to read it. Use when the answer needs up-to-date page content.',
     mutates: false,
     parameters: { type: 'object', properties: {} },
     async execute(_args, ctx) {
@@ -157,7 +157,7 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
   open_tab: {
     name: 'open_tab',
     description:
-      'Open a new browser tab for an http(s) URL. This changes browser state and needs the user\'s confirmation.',
+      'Open a new browser tab for an http(s) URL and make it the active tab; call get_page afterwards to read it. This changes browser state and needs the user\'s confirmation.',
     mutates: true,
     category: 'navigation',
     needs: 'tabs',
@@ -178,7 +178,7 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
   web_search: {
     name: 'web_search',
     description:
-      'Open a search-results tab for a query (DuckDuckGo by default, or the configured engine). ' +
+      'Search the web for a query (DuckDuckGo by default, or the configured engine) and open the results in a new active tab; call get_page afterwards to read the results. Search once instead of repeating similar queries. ' +
       'This changes browser state and needs the user\'s confirmation.',
     mutates: true,
     category: 'search',

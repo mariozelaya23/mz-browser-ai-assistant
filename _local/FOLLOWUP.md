@@ -138,6 +138,14 @@
     model output can be page-influenced (AD-3/INV-3), so sanitize strictly and never inject raw
     HTML; open links via `chrome.tabs`. Owner: next UI story. **TICKETED 2026-12-11:** refined story
     1.5 (epic-chat-core), binding INV-3.
+31. **Assistant stopped after opening tabs** — **RESOLVED 2026-12-11:** a live research-style request
+    burned all 10 tool calls on repeated `web_search`/`open_tab` and ended on the partial cap without
+    an answer. The opened tab is already active (`chrome.tabs.create({ active: true })`) and
+    `get_page` reads the active tab, but the prompt/descriptions never said so. Added one
+    system-prompt sentence and clarified the `get_page`/`open_tab`/`web_search` descriptions (opened
+    pages become the active tab → read with `get_page`; search once; answer when you have enough).
+    `lib/context.test.ts` pins it; 200 tests green. A live re-test remains. Plan:
+    `_bmad-output/initiative-browser-ai-assistant/plan-31-read-opened-tabs.md`.
 
 ## Deferred / out of scope for MVP
 
