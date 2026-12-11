@@ -17,7 +17,10 @@ stable Manifest V3 APIs. Hard constraints accepted for MVP:
 3. Extension-driven clicks/typing are untrusted synthetic events; some sites resist them.
 4. API keys stored in `chrome.storage.local` (plaintext on disk, like local dev tools); sent only
    to the user-chosen provider endpoint; never committed to git.
-5. MV3 service worker sleeps when idle; state persisted per message, streaming keeps it alive.
+5. MV3 service worker sleeps when idle (Chrome recycles it after ~30s without events); state
+   persisted per message, streaming keeps it alive, and since 2026-12-11 a 20s
+   `stream_ping`/`keepalive` round-trip keeps it alive through quiet turn gaps (summary pass, slow
+   first token, tool rounds, confirmation waits), capped at 10 minutes per turn.
 6. Prompt injection via page content is the top real-world risk: mitigations (data/instruction
    separation, confirmation gates) reduce but do not eliminate it.
 7. `<all_urls>` host permission triggers a broad install warning; MVP runs unpacked (no store

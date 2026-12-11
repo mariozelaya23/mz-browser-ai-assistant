@@ -89,8 +89,11 @@
 12. **Cost/limits** — OpenCode Go usage bills against the subscription allowance (5h/weekly/
    monthly meters); OpenRouter bills the user's key. Model choice in settings controls spend.
 13. **MV3 worker lifecycle** — persist state per message; keep streaming alive during loops.
-    Story 3.1 adds a 5-minute confirmation wait on the panel port; an idle worker with the panel
-    port open is the intended keepalive path.
+    Story 3.1 adds a 5-minute confirmation wait on the panel port. The 2026-12-11 fix replaced the
+    assumption that an open port alone keeps the worker alive: Chrome recycles the worker after
+    ~30s without events, so the background now pings `stream_ping` every 20s while a turn is in
+    flight and the panel answers `keepalive` (the incoming port event resets the idle timer), capped
+    at 10 minutes per turn. A mid-stream port loss restores the draft and drops the failed turn.
 23. **Action-log durability on failed turns** — a mutating action's log/decline is lost if a later
     provider round fails or the panel disconnects (failed turns persist nothing, story 1.1).
     Recorded in `deferred-work.md`; fix needs per-action persistence or a separate store.

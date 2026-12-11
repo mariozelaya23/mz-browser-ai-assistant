@@ -31,6 +31,10 @@ const PAGE_EXTRACT_TIMEOUT_MS = 10000;
 /** Upper bound on waiting for one content-script page action (story 3.2). */
 const PAGE_ACTION_TIMEOUT_MS = 10000;
 
+/** Keepalive ping cadence and per-turn cap for the MV3 worker (2026-12-11). */
+const KEEPALIVE_PING_MS = 20000;
+const KEEPALIVE_WINDOW_MS = 10 * 60 * 1000;
+
 /** Upper bound on waiting for the user to answer a confirmation prompt (5 minutes). */
 const CONFIRM_TIMEOUT_MS = 300000;
 
@@ -154,6 +158,11 @@ export default defineBackground(() => {
       controller = null;
     });
     port.onMessage.addListener((message: PanelToBackground) => {
+      if (message.type === 'keepalive') {
+        // The incoming port event itself resets the MV3 worker's idle timer
+        // (2026-12-11); nothing else to do.
+        return;
+      }
       if (message.type === 'action_confirm_result') {
         const settle = pendingConfirms.get(message.confirmId);
         if (settle) {
@@ -212,6 +221,21 @@ async function handleChatSend(
     }
   };
 
+  // MV3 keepalive (2026-12-11): Chrome recycles the worker after ~30s without
+  // events, and quiet turn gaps (the rolling-summary pass, a slow first token,
+  // tool rounds, the confirmation wait) can exceed that with no panel traffic.
+  // Ping the panel every 20s; its `keepalive` reply arrives as a port event and
+  // resets the idle timer. Capped so a truly hung turn still fails visibly
+  // instead of hanging forever.
+  const pingStartedAt = Date.now();
+  const pingTimer = setInterval(() => {
+    if (Date.now() - pingStartedAt > KEEPALIVE_WINDOW_MS) {
+      clearInterval(pingTimer);
+      return;
+    }
+    post({ type: 'stream_ping', sessionId: message.sessionId });
+  }, KEEPALIVE_PING_MS);
+
   try {
     const settings = await loadSettings();
     if (!settings.provider.apiKey.trim() || !settings.provider.model.trim()) {
@@ -260,6 +284,8 @@ async function handleChatSend(
     const providerError = toProviderError(error);
     console.error('[background] provider call failed:', providerError.step, '-', providerError.message);
     post({ type: 'stream_error', sessionId: message.sessionId, error: providerError });
+  } finally {
+    clearInterval(pingTimer);
   }
 }
 

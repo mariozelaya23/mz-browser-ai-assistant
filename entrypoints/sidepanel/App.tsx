@@ -19,6 +19,23 @@ import SettingsForm from './SettingsForm';
 
 type View = 'chat' | 'settings';
 
+/**
+ * Drops a failed turn's bubbles — a partial assistant reply if deltas streamed,
+ * then the user message — so the transcript matches what actually persisted.
+ */
+function dropFailedTurn(prev: ChatMessage[]): ChatMessage[] {
+  let next = prev;
+  const last = next[next.length - 1];
+  if (last?.role === 'assistant') {
+    next = next.slice(0, -1);
+  }
+  const beforeLast = next[next.length - 1];
+  if (beforeLast?.role === 'user') {
+    next = next.slice(0, -1);
+  }
+  return next;
+}
+
 export default function App() {
   const [view, setView] = useState<View>('chat');
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -150,21 +167,22 @@ export default function App() {
         setStreaming(false);
         setPendingConfirm(null);
         setError(incoming.error);
-        // Drop the failed turn — a partial assistant bubble if deltas streamed,
-        // then the user message — and keep its draft in the input (E01-REQ-03).
-        setMessages((prev) => {
-          let next = prev;
-          const last = next[next.length - 1];
-          if (last?.role === 'assistant') {
-            next = next.slice(0, -1);
-          }
-          const beforeLast = next[next.length - 1];
-          if (beforeLast?.role === 'user') {
-            next = next.slice(0, -1);
-          }
-          return next;
-        });
+        // Drop the failed turn (E01-REQ-03) and keep its draft in the input.
+        setMessages(dropFailedTurn);
         setDraft(lastSentRef.current);
+        break;
+      }
+      case 'stream_ping': {
+        // Keepalive round-trip (2026-12-11): answer immediately so the
+        // background worker sees a port event and survives quiet turn gaps.
+        try {
+          portRef.current?.postMessage({
+            type: 'keepalive',
+            sessionId: sessionIdRef.current,
+          });
+        } catch {
+          // Dead port: the disconnect handler reports the loss.
+        }
         break;
       }
       case 'action_confirm': {
@@ -265,6 +283,10 @@ export default function App() {
           step: 'connect',
           message: 'Connection to the assistant was lost. Check your provider settings and try again.',
         });
+        // The turn died with the worker: restore the sent draft and drop the
+        // half-streamed bubbles, mirroring the provider-error path.
+        setDraft(lastSentRef.current);
+        setMessages(dropFailedTurn);
       }
     };
     disconnectHandlerRef.current = onDisconnect;

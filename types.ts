@@ -193,6 +193,14 @@ export type PanelToBackground =
        * E03-REQ-13); honored only together with `approved: true`.
        */
       rememberCategory?: ActionCategory | null;
+    }
+  | {
+      /**
+       * Reply to a `stream_ping` keepalive (2026-12-11). The incoming port
+       * event resets the MV3 worker's idle timer during quiet turn gaps.
+       */
+      type: 'keepalive';
+      sessionId: string;
     };
 
 /** Background -> panel messages over the same port. */
@@ -225,6 +233,14 @@ export type BackgroundToPanel =
       target: string;
       /** Auto-approve category of the tool (story 3.x), or null when it has none. */
       category: ActionCategory | null;
+    }
+  | {
+      /**
+       * Keepalive ping sent every 20s while a turn is in flight (2026-12-11);
+       * the panel answers with `keepalive` so the worker sees a port event.
+       */
+      type: 'stream_ping';
+      sessionId: string;
     };
 
 /**

@@ -136,3 +136,11 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   `built` (`tickets/epic-browser-actions/tickets/story-click-type-and-scroll-on-the-page-plan.md`).
   Ticket hitl is false — unit tests carry acceptance; the manual demo (FOLLOWUP #24) is recommended.
   Next: story 3.3 (screenshot) — user deferred it on 2026-12-10 until after 3.2.
+- Post-3.2 fix (2026-12-11): mid-stream "Connection to the assistant was lost" banner. Root cause:
+  Chrome recycles the MV3 worker after ~30s without events, and quiet turn gaps exceeded that — the
+  rolling-summary provider pass forwards no panel traffic, and slow first tokens, tool rounds, and
+  the 5-minute confirmation wait share the same gap. Fix: the background sends a `stream_ping` every
+  20s while a turn is in flight; the panel answers `keepalive`, and the incoming port event resets
+  the worker's idle timer (capped at 10 minutes per turn so a truly hung call still fails visibly).
+  A mid-stream port loss now also restores the sent draft and drops the failed turn's bubbles,
+  mirroring the provider-error path. Verified green: typecheck, 189 Vitest tests, lint, build.
