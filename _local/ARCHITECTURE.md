@@ -30,7 +30,10 @@ stable Manifest V3 APIs. Hard constraints accepted for MVP:
 
 - **Chromium first** (Chrome, Edge, Brave): native side-panel API, richest surface.
 - **Firefox second**: MV3 + core APIs align; side panel via `sidebarAction` shim (verify in
-  build phase; fallback chat-in-extension-tab).
+  build phase; fallback chat-in-extension-tab). **Build verified 2026-12-11 (Phase 5):** WXT
+  produces `.output/firefox-mv2` (MV2) with `sidebar_action.default_panel = sidepanel.html` — the
+  shim is in place. Loading the temporary add-on in Firefox is the remaining human check; the
+  build prints two non-blocking warnings (extension ID, `data_collection_permissions`).
 - **Safari deferred** (different packaging; not MVP).
 
 ## Stack
@@ -228,6 +231,15 @@ sanitized Markdown rendering for assistant bubbles with http(s)-only link openin
 in §Stack). The improvement lane is complete and story 3.3 (screenshots) is built; all 8 stories are
 done — Phase 5 (verify & document) is next.
 
+Phase 5 verification (2026-12-11, HEAD `bf6ab9c`): automated checks green — `npm run typecheck`,
+Vitest 15 files / 246 tests, `npm run lint`, `npm run build` (`.output/chrome-mv3`, 548.91 kB total),
+and `npm run build:firefox` (`.output/firefox-mv2`, MV2 with the `sidebar_action` shim, 548.94 kB).
+The Firefox build warns about an extension ID and `data_collection_permissions` (new AMO
+requirement) — neither blocks a temporary load. The manual demo checklist (OKR-1..3,
+blocked/decline/auto-approve, optional 1.3–1.5/3.3 demos, Firefox load) lives in
+`_local/PHASE5-VERIFICATION.md`; load unpacked and the real key are human, so Phase 5 stays open
+until that pass is signed off. Ticket tree: 11/11 built, 0 open questions.
+
 ## Context, memory, token budget
 
 - Multiple persistent conversations in IndexedDB; resumable across restarts.
@@ -306,8 +318,11 @@ Keys live only in `chrome.storage.local` at runtime; never in repo/docs.
 
 ## Permissions (manifest, MVP)
 
-`tabs`, `scripting`, `storage`, `sidePanel` (Chromium) / `sidebarAction` (Firefox),
-host_permissions `<all_urls>` (page read/act + provider fetch without CORS issues).
+`tabs`, `storage`, `sidePanel` (Chromium; the Firefox MV2 build maps the panel to
+`sidebar_action`), host_permissions `<all_urls>` (page read/act + provider fetch without CORS
+issues). The manifest also declares `scripting`, which no current code uses (content scripts are
+static) — a candidate for removal in a permission-hygiene pass; the Firefox MV2 build carries the
+Chromium-only `sidePanel`/`scripting` names as ignored unknown permissions.
 
 ## Phase 2 decisions recorded (2026-12-09)
 

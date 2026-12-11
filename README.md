@@ -17,11 +17,12 @@ Built with TypeScript, [WXT](https://wxt.dev/), React, and Manifest V3 for Chrom
 - **Long-conversation budgets** — configurable page-text truncation, rolling summaries, and a per-turn tool-call cap.
 - **Rich assistant output** — sanitized Markdown rendering (headings, lists, code, tables, links); links open in a new tab.
 - **Live progress** — elapsed time, current activity, and streamed reasoning while a turn runs.
+- **Queued messages** — keep typing while a turn streams; queued messages send in order when it ends.
 
 ## Requirements
 
 - Node.js 20+ and npm
-- A Chromium-based browser (Chrome, Edge, Brave, …)
+- A Chromium-based browser (Chrome, Edge, Brave, …) — primary target; Firefox is a secondary target
 - An API key for one of the supported providers
 
 ## Install and load the extension
@@ -32,6 +33,14 @@ npm run build
 ```
 
 Then open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select `.output/chrome-mv3`.
+
+### Firefox (secondary)
+
+```bash
+npm run build:firefox
+```
+
+Then open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on…**, and select `.output/firefox-mv2/manifest.json`. The side panel appears as a sidebar: **View → Sidebar → MZ browser AI Assistant**. WXT builds Firefox as MV2 and maps the panel to a sidebar action; the build prints two Firefox warnings (extension ID and data-collection permissions) that do not block a temporary load.
 
 For development with hot reload:
 
@@ -63,7 +72,7 @@ API keys are stored only in `chrome.storage.local` on your machine. Nothing is s
 ```bash
 npm run dev        # WXT dev server with HMR
 npm run build      # production build to .output/chrome-mv3
-npm run build:firefox
+npm run build:firefox  # Firefox MV2 build to .output/firefox-mv2
 npm run typecheck  # tsc --noEmit
 npm test           # Vitest unit tests
 npm run lint       # ESLint

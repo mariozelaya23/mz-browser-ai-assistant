@@ -30,7 +30,7 @@ Mario Zelaya / mariozelaya23@gmail.com). Public repo (2026-12-10):
 
 Node v22.13.0 · npm 11.21.3 · git 2.47.1 · uv 0.7.19 · Windows (PowerShell 5.1) · Kilo CLI.
 
-## State after Phase 3 + stories 1.1–1.3, 2.1–2.2, 3.1–3.2, 3.4 (2026-12-11)
+## State after Phase 4 (all 8 stories) + Phase 5 verification (2026-12-11)
 
 Phase 1 (commit `b7f7e9d`): git init; BMad V7 installed; `bmad setup`; `_local/` docs.
 Phase 2 (commit `70ab51d`): all planning artifacts produced, validated, and **approved by the user**.
@@ -330,26 +330,40 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   is shared across suites (246 tests). Plan status `built`
   (`tickets/epic-browser-actions/tickets/story-vision-gated-screenshots-plan.md`). Ticket hitl is
   false; the vision-model live demo is optional. All 8 stories are built.
+- **Phase 5 verification (2026-12-11, HEAD `bf6ab9c`):** automated checks green — `npm run
+  typecheck`, Vitest 15 files / 246 tests, `npm run lint`, `npm run build`
+  (`.output/chrome-mv3`, 548.91 kB total) and `npm run build:firefox` (`.output/firefox-mv2`, MV2
+  with the `sidebar_action` side-panel shim, 548.94 kB; two non-blocking WXT warnings: Firefox wants
+  an extension ID and `data_collection_permissions`). `tickets.py status`: 11/11 tickets built,
+  0 open questions (the 3.x epic-gate link is formality only). README refreshed for usage drift
+  (queued-messages feature, Firefox load steps, secondary-target wording). The manual demo checklist
+  — OKR-1..3, blocked-URL/decline/auto-approve paths, optional 1.3 queue / 1.4 working indicator /
+  1.5 Markdown-link-injection / 3.3 vision demos, and the Firefox temporary load — is in
+  `_local/PHASE5-VERIFICATION.md`; load unpacked and real-key steps are human. Phase 5 stays open
+  until that pass is signed off (the exit criterion is a passed checklist), then mark it done in
+  `TODO.md`.
 
-## Next conversation: Phase 5 (verify & document)
+## Next conversation: Phase 5 manual sign-off (hitl)
 
-Stories 1.1–1.5, 2.1–2.2, and 3.1–3.4 are built, reviewed, and committed. The MVP tool set is
-complete; Phase 5 is the remaining phase: run the full checks, execute the manual demo checklist
-(OKR-1..3 plus blocked-URL/decline/auto-approve paths and the optional 1.3 queue, 1.4 reasoning, 1.5
-formatted reply/link/injection, and 3.3 vision-screenshot demos), refresh the usage docs (README),
-and verify a Firefox build/load. Load-unpacked and real-key steps are human; the optional manual
-demos can be folded into one live session or skipped. Follow phase rules: verify → commit only if
-clean → update all four `_local/` docs → handoff instructions. A fresh invocation:
+Automated Phase 5 verification is done: typecheck, 246 tests, lint, the Chromium build, and the
+Firefox build are green; README and the four `_local/` docs are refreshed. What remains is human:
+load the unpacked extension with a real provider key and work through
+`_local/PHASE5-VERIFICATION.md` (OKR-1..3, blocked/decline/auto-approve, optional 1.3–1.5/3.3
+demos, then the Firefox temporary load). Record Pass/Fail in the checklist. If everything passes,
+mark Phase 5 **done** in `TODO.md`, update the `_local/` docs with the sign-off, and commit. If a
+demo fails, capture the observed behavior in FOLLOWUP and fix it as a small follow-up phase before
+re-running the affected checks. A fresh invocation:
 
-> Read `_local/HANDOFF.md` and `_local/TODO.md` first. All 8 stories (1.1/1.2/1.3/1.4/1.5, 2.1/2.2,
-> 3.1/3.2/3.3/3.4) are built and committed; the keepalive fix, improvement fix #28, and live-test
-> fixes #30 (tool-call wire format), #31 (read opened tabs), #32 (read after open + answer at the cap)
-> and #33 (raised tool-call cap) are in; the extension is public as MZ browser AI Assistant.
-> Run Phase 5 (verify & document): full typecheck/tests/lint/build, the manual demo checklist
-> covering OKR-1..3 plus blocked-URL/decline/auto-approve paths, usage docs, and the Firefox build/load
-> check, unless the user directs otherwise. Load-unpacked and real-key steps are human (hitl);
-> optional manual demos can be folded in or skipped. Follow phase rules: verify → commit only if
-> clean → update all four `_local/` docs → handoff instructions.
+> Read `_local/HANDOFF.md` and `_local/TODO.md` first. All 8 stories are built and committed, the
+> Phase 5 automated checks are green (typecheck, 246 tests, lint, `npm run build`,
+> `npm run build:firefox`), and the extension is public as MZ browser AI Assistant. Continue Phase 5
+> (verify & document): the remaining work is the human demo checklist in
+> `_local/PHASE5-VERIFICATION.md` — load unpacked with a real key, verify OKR-1..3 plus
+> blocked-URL/decline/auto-approve paths and optionally the 1.3 queue, 1.4 working
+> indicator/reasoning, 1.5 formatted Markdown/link/injection, 3.3 vision-screenshot demos, and load
+> the Firefox temporary add-on. Record Pass/Fail; if clean, mark Phase 5 done in `TODO.md` and
+> commit the docs; if not, log findings in FOLLOWUP and fix them. Follow phase rules: verify → test →
+> commit only if clean → update all four `_local/` docs → handoff instructions.
 
 ## Pointers
 
@@ -359,5 +373,6 @@ clean → update all four `_local/` docs → handoff instructions. A fresh invoc
   `tickets/` with 3 epic folders and 7 stories)
 - BMad deferrals from story reviews: `_bmad-output/initiative-browser-ai-assistant/deferred-work.md`
 - Ops docs: `_local/TODO.md`, `_local/ARCHITECTURE.md`, `_local/FOLLOWUP.md`, this file
+- Phase 5 report + manual demo checklist: `_local/PHASE5-VERIFICATION.md`
 - Agent instructions: `AGENTS.md` (managed block — refresh via `bmad-project-context`)
 - Feasibility verdict and provider details: `_local/ARCHITECTURE.md` + arch spine

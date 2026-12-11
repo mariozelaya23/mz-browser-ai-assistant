@@ -60,7 +60,11 @@
    conversations were listed and resumed with their own history, so IndexedDB works in the MV3 worker.
    The `chrome.storage.local` fallback is not needed.
 6. **Firefox side panel:** `sidebarAction.setPanel` shim pointing at the same side-panel HTML;
-   fallback chat-in-extension-tab. Verify with a real Firefox build.
+   fallback chat-in-extension-tab. **Build verified 2026-12-11 (Phase 5):** WXT builds
+   `.output/firefox-mv2` (MV2) with `sidebar_action.default_panel = sidepanel.html`, i.e. the shim
+   is generated. Two non-blocking warnings: Firefox wants an extension ID and
+   `data_collection_permissions` for new extensions. Loading the temporary add-on and opening the
+   sidebar remain the human Firefox check (Phase 5 checklist).
 7. **Synthetic-event resistance** on common sites; per-site workarounds are post-MVP. Story 3.2's
    text-first resolution (2026-12-10) improves targeting (visible text/labels/placeholders, deepest
    exact match, hidden-subtree skipping); site-side resistance is unchanged.
@@ -179,6 +183,19 @@
     new default when the stored value is the old 10; the field stays editable in Settings. The loop
     still answers at the cap. 202 tests green. Plan:
     `_bmad-output/initiative-browser-ai-assistant/plan-33-raise-tool-call-cap.md`.
+
+## Follow-ups from Phase 5 verification (2026-12-11)
+
+34. **Manifest permission hygiene / Firefox warnings** — the current manifest declares `scripting`,
+    which no code uses (content scripts are static; the background never calls
+    `chrome.scripting`). The Firefox MV2 build also carries the Chromium-only `sidePanel` and
+    `scripting` names as ignored unknown permissions. Cleanup candidates, not blockers: drop
+    `scripting`, filter permissions per browser, and (if Firefox becomes a supported target) add
+    `browser_specific_settings.gecko.id` plus the `data_collection_permissions` declaration.
+35. **Phase 5 manual checklist is human** — load unpacked, a real provider key, the OKR-1..3 demos
+    (plus blocked/decline/auto-approve), the optional 1.3–1.5/3.3 demos, and the Firefox temporary
+    load live in `_local/PHASE5-VERIFICATION.md`. Automated checks and both builds are green
+    (2026-12-11); Phase 5 closes after the human pass records Pass/Fail and any findings.
 
 ## Deferred / out of scope for MVP
 
