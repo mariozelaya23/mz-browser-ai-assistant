@@ -21,7 +21,8 @@ type View = 'chat' | 'settings';
 
 /**
  * Drops a failed turn's bubbles — a partial assistant reply if deltas streamed,
- * then the user message — so the transcript matches what actually persisted.
+ * then the turn's user message (the last bubble, with or without a streamed
+ * partial above it) — so the transcript matches what actually persisted.
  */
 function dropFailedTurn(prev: ChatMessage[]): ChatMessage[] {
   let next = prev;
@@ -29,8 +30,8 @@ function dropFailedTurn(prev: ChatMessage[]): ChatMessage[] {
   if (last?.role === 'assistant') {
     next = next.slice(0, -1);
   }
-  const beforeLast = next[next.length - 1];
-  if (beforeLast?.role === 'user') {
+  const afterPartial = next[next.length - 1];
+  if (afterPartial?.role === 'user') {
     next = next.slice(0, -1);
   }
   return next;
@@ -42,6 +43,9 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [streaming, setStreaming] = useState(false);
+  // Transient send queue (E01-REQ-05): messages sent while a turn streams
+  // park here and dispatch in order when the turn ends. Never persisted.
+  const [queue, setQueue] = useState<string[]>([]);
   const [error, setError] = useState<ProviderError | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -66,6 +70,10 @@ export default function App() {
   const disconnectHandlerRef = useRef<(() => void) | null>(null);
   const streamingRef = useRef(false);
   const lastSentRef = useRef<string>('');
+  // True while the in-flight turn was dispatched from the queue (E01-REQ-05):
+  // a failed queued turn must not clobber the composer draft with the last
+  // directly sent message.
+  const queuedTurnRef = useRef(false);
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const activeIdRef = useRef<string | null>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
@@ -116,6 +124,9 @@ export default function App() {
     activeIdRef.current = conversationId;
     setActiveId(conversationId);
     setMessages([]);
+    // E01-REQ-05 SWITCH_CLEARS: a queued message belongs to the conversation
+    // the user left — drop the queue with the transcript.
+    setQueue([]);
     setError(null);
     setLoadingConversation(true);
     const port = portRef.current ?? connectPortRef.current?.();
@@ -157,6 +168,7 @@ export default function App() {
         break;
       }
       case 'stream_end': {
+        queuedTurnRef.current = false;
         setStreaming(false);
         setPendingConfirm(null);
         // Re-request the list so `updatedAt` ordering stays fresh after a turn.
@@ -164,12 +176,18 @@ export default function App() {
         break;
       }
       case 'stream_error': {
+        const wasQueued = queuedTurnRef.current;
+        queuedTurnRef.current = false;
         setStreaming(false);
         setPendingConfirm(null);
         setError(incoming.error);
-        // Drop the failed turn (E01-REQ-03) and keep its draft in the input.
+        // Drop the failed turn (E01-REQ-03) and keep its draft in the input —
+        // unless the turn was a queued dispatch (E01-REQ-05): then the draft
+        // typed during the turn stays in the composer.
         setMessages(dropFailedTurn);
-        setDraft(lastSentRef.current);
+        if (!wasQueued) {
+          setDraft(lastSentRef.current);
+        }
         break;
       }
       case 'stream_ping': {
@@ -275,6 +293,8 @@ export default function App() {
       portRef.current = null;
       disconnectHandlerRef.current = null;
       const wasStreaming = streamingRef.current;
+      const wasQueued = queuedTurnRef.current;
+      queuedTurnRef.current = false;
       setStreaming(false);
       // An idle worker sleep is routine in MV3; only surface an error when a
       // stream was actually in flight and its reply was lost.
@@ -284,8 +304,12 @@ export default function App() {
           message: 'Connection to the assistant was lost. Check your provider settings and try again.',
         });
         // The turn died with the worker: restore the sent draft and drop the
-        // half-streamed bubbles, mirroring the provider-error path.
-        setDraft(lastSentRef.current);
+        // half-streamed bubbles, mirroring the provider-error path — unless the
+        // turn was a queued dispatch (E01-REQ-05); then the composer draft
+        // typed during the turn stays put.
+        if (!wasQueued) {
+          setDraft(lastSentRef.current);
+        }
         setMessages(dropFailedTurn);
       }
     };
@@ -323,10 +347,19 @@ export default function App() {
 
   const send = useCallback(() => {
     const text = draft.trim();
-    if (!text || streaming || loadingConversation) {
+    if (!text || loadingConversation) {
+      return;
+    }
+    if (streaming) {
+      // E01-REQ-05 QUEUE_SEND: a turn is in flight — park the trimmed message
+      // in the transient queue; the dispatch effect sends it when the turn
+      // ends. Whitespace-only text never reaches this branch.
+      setQueue((prev) => [...prev, text]);
+      setDraft('');
       return;
     }
     setError(null);
+    queuedTurnRef.current = false;
     lastSentRef.current = draft;
     setMessages((prev) => [...prev, { role: 'user', content: text }]);
     setDraft('');
@@ -350,12 +383,66 @@ export default function App() {
     }
   }, [draft, messages, streaming, loadingConversation, connectPort]);
 
+  // E01-REQ-05 ORDERED_DISPATCH: when a turn ends with messages still queued
+  // (and no conversation load in flight), the oldest dispatches as its own
+  // `chat_send` turn. The history snapshot already includes the completed
+  // prior turn, so ordering is correct without extra plumbing; after each
+  // stream_end/stream_error/disconnect reset the effect re-fires, so a failed
+  // queued turn surfaces its error and the queue keeps going. The head is
+  // removed before posting: a dead-port failure is never re-queued.
+  const dispatchNextQueued = useCallback(() => {
+    const text = queue[0];
+    if (text === undefined) {
+      return;
+    }
+    const history = messagesRef.current;
+    setQueue((prev) => prev.slice(1));
+    queuedTurnRef.current = true;
+    setMessages((prev) => [...prev, { role: 'user', content: text }]);
+    setStreaming(true);
+    try {
+      const port = portRef.current ?? connectPort();
+      port.postMessage({
+        type: 'chat_send',
+        sessionId: sessionIdRef.current,
+        history,
+        text,
+        conversationId: activeIdRef.current,
+      });
+    } catch {
+      // Dead port or invalidated context: surface the failure, roll back the
+      // optimistic bubble so the transcript matches what was actually sent, and
+      // let the effect continue with the rest of the queue.
+      setStreaming(false);
+      setMessages((prev) => prev.slice(0, -1));
+      setError({
+        step: 'connect',
+        message: 'Could not reach the assistant. Check the extension and try again.',
+      });
+    }
+  }, [queue, connectPort]);
+
+  useEffect(() => {
+    if (streaming || loadingConversation || queue.length === 0) {
+      return;
+    }
+    dispatchNextQueued();
+  }, [streaming, loadingConversation, queue, dispatchNextQueued]);
+
+  // E01-REQ-05 CANCEL: items are plain strings, so cancel removes by index —
+  // duplicate texts stay distinct rows.
+  const cancelQueued = useCallback((index: number) => {
+    setQueue((prev) => prev.filter((_, i) => i !== index));
+  }, []);
+
   // Drop back to an empty transcript; the background creates the conversation
   // on the first successful turn of this new one.
   const startNewConversation = useCallback(() => {
     activeIdRef.current = null;
     setActiveId(null);
     setMessages([]);
+    // E01-REQ-05 SWITCH_CLEARS: a fresh conversation starts with no queue.
+    setQueue([]);
     setError(null);
     autoResumeRef.current = false;
     setLoadingConversation(false);
@@ -562,6 +649,25 @@ export default function App() {
         <div ref={listEndRef} />
       </main>
 
+      {queue.length > 0 && (
+        <div className="queue-strip" role="list" aria-label="Queued messages">
+          <span className="queue-strip-header">{`Queued (${queue.length})`}</span>
+          {queue.map((text, index) => (
+            <div className="queue-item" role="listitem" key={index}>
+              <span className="queue-text">{text}</span>
+              <button
+                className="ghost"
+                type="button"
+                aria-label={`Cancel queued message ${index + 1}`}
+                onClick={() => cancelQueued(index)}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <footer className="composer">
         <textarea
           value={draft}
@@ -577,7 +683,7 @@ export default function App() {
         />
         <button
           type="button"
-          disabled={streaming || loadingConversation || draft.trim() === ''}
+          disabled={loadingConversation || draft.trim() === ''}
           onClick={send}
         >
           Send

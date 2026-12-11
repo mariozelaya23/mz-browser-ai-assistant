@@ -139,6 +139,17 @@ failure path (`failed:` action-log lines). The system prompt teaches the model t
 targets are matched against visible page text, labels, and placeholders. happy-dom 21.0.4 (dev-only)
 backs the actor's unit tests.
 
+Story 1.3 (2026-12-11) added the panel-side send queue (E01-REQ-05): a message sent while a turn
+streams parks in a transient React-state queue (never persisted) rendered as a queue strip with
+per-item cancel; when the turn ends, the oldest enqueued message dispatches as its own `chat_send`
+carrying the completed history, and a `queuedTurnRef` flag keeps a failed queued turn from
+clobbering the composer draft typed during the turn. Switching conversation or starting New clears
+the queue; a dead-port dispatch rolls back its optimistic bubble. The background turn protocol
+(AD-2 — one `chat_send` per turn) and the persistence path (AD-6) are unchanged: the queue lives
+entirely in the side panel. Covered by `lib/message-queue.test.tsx` (happy-dom component tests
+against the real `App` with a fake chrome port, 7 cases). No new dependency (happy-dom already
+pinned at story 3.2).
+
 Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web_search`,
 `click`, `type`, `scroll`; optional `screenshot` (vision models only; decision in FOLLOWUP).
 Registry status: `get_page` (2.1), `navigate`/`open_tab`/`web_search`/`list_tabs`/`switch_tab` (3.1),
@@ -146,10 +157,10 @@ per-category auto-approve (3.4), `click`/`type`/`scroll` (3.2); `screenshot` (3.
 
 Improvement backlog (planned 2026-12-11; refined stories 1.3–1.5 in epic-chat-core, built in lane
 order 1.3 → 1.4 → 1.5 before story 3.3): a panel-side send queue for messages typed during a turn
-(1.3, E01-REQ-05); a working indicator with elapsed time, activity lines, and optional reasoning
-deltas — display-only, never persisted (1.4, E01-REQ-06); sanitized Markdown rendering for assistant
-bubbles with http(s)-only link opening via the background, Markdown dependency pinned in §Stack at
-build (1.5, E01-REQ-07, INV-3).
+(1.3, E01-REQ-05 — **built 2026-12-11**); a working indicator with elapsed time, activity lines, and
+optional reasoning deltas — display-only, never persisted (1.4, E01-REQ-06); sanitized Markdown
+rendering for assistant bubbles with http(s)-only link opening via the background, Markdown
+dependency pinned in §Stack at build (1.5, E01-REQ-07, INV-3).
 
 ## Context, memory, token budget
 

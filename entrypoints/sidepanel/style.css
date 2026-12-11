@@ -196,6 +196,40 @@ button.ghost {
   color: inherit;
 }
 
+.queue-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  border: 1px solid #b9c6ee;
+  border-radius: 8px;
+  background: #eef2fd;
+  color: #2a3f8f;
+}
+
+.queue-strip-header {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.queue-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.queue-item button {
+  padding: 2px 6px;
+}
+
 .settings-indent {
   margin-left: 20px;
 }

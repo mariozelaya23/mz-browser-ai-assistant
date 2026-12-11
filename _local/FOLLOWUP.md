@@ -104,11 +104,14 @@
 
 ## Requested improvements (2026-12-11, user — from live use)
 
-26. **Queued messages** — while a turn streams, the composer is disabled and the user must wait
-    before sending anything else. Add a send queue: allow composing/sending during a running turn
-    and dispatch queued messages in order when the turn ends, with per-item cancel. Owner: next
-    chat-core/UI story. **TICKETED 2026-12-11:** refined story 1.3 (epic-chat-core) — build via
-    `bmad-build`.
+26. **Queued messages** — **RESOLVED 2026-12-11 (story 1.3):** messages sent while a turn streams
+    now park in a transient panel-side queue (never persisted) shown in a queue strip with per-item
+    cancel, and dispatch in order as their own turns when the turn ends; switching conversation or
+    New clears the queue, and a failed queued turn surfaces its error without clobbering the draft.
+    Implemented in `entrypoints/sidepanel/App.tsx`, covered by `lib/message-queue.test.tsx` (happy-dom
+    component tests). Plan:
+    `_bmad-output/initiative-browser-ai-assistant/tickets/epic-chat-core/tickets/story-messages-sent-during-a-turn-queue-and-send-in-order-plan.md`
+    (built).
 27. **Richer working indicator (reasoning visibility)** — the panel shows a static "…" bubble while
     waiting. Replace it with a working state like Cline/Kilo Code: elapsed time, streamed
     reasoning/thinking text when the provider exposes it (OpenAI-compatible `reasoning` /

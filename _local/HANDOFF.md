@@ -30,7 +30,7 @@ Mario Zelaya / mariozelaya23@gmail.com). Public repo (2026-12-10):
 
 Node v22.13.0 · npm 11.21.3 · git 2.47.1 · uv 0.7.19 · Windows (PowerShell 5.1) · Kilo CLI.
 
-## State after Phase 3 + stories 1.1–3.2, 3.4 (2026-12-10)
+## State after Phase 3 + stories 1.1–1.3, 2.1–2.2, 3.1–3.2, 3.4 (2026-12-11)
 
 Phase 1 (commit `b7f7e9d`): git init; BMad V7 installed; `bmad setup`; `_local/` docs.
 Phase 2 (commit `70ab51d`): all planning artifacts produced, validated, and **approved by the user**.
@@ -238,31 +238,40 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   Markdown with http(s)-only links; Markdown library chosen at build and pinned in arch spine
   §Stack). Validated: spec_lint 0 findings, `tickets.py trace` clean, status clean. No `ux-*` run
   (hobby stakes; Decision recorded in the epic Notes).
+- **Story 1.3 "Messages sent during a turn queue and send in order" built (2026-12-11):** the
+  panel-side send queue (E01-REQ-05). Messages sent while a turn streams park in a transient
+  React-state queue (never persisted) rendered as a queue strip with per-item cancel; when the turn
+  ends the oldest dispatches as its own `chat_send` carrying the completed history, and a
+  `queuedTurnRef` flag keeps a failed queued turn from clobbering the composer draft typed during the
+  turn. Switching conversation or New clears the queue; a dead-port dispatch rolls back its
+  optimistic bubble. The background turn protocol (AD-2 — one `chat_send` per turn) and the
+  persistence path (AD-6) are unchanged: the queue lives entirely in the side panel. New
+  `lib/message-queue.test.tsx` (happy-dom component tests against the real `App` with a fake chrome
+  port, 7 cases); no new dependency. Verified green: typecheck, 197 Vitest tests, lint, build, INV-1
+  grep. Quick-lens review: 4 findings → 2 patches applied (dead-port dispatch drops its undelivered
+  bubble; `connectPort()` moved inside the effect's `try` so an invalidated-context throw cannot
+  crash the panel), 2 false; 0 deferred. Plan status `built`
+  (`tickets/epic-chat-core/tickets/story-messages-sent-during-a-turn-queue-and-send-in-order-plan.md`).
+  Ticket hitl is false; the manual queue demo is recommended. Stories 1.4/1.5 and 3.3 are NOT built.
 
-## Next conversation: build stories 1.3 → 1.4 → 1.5, then story 3.3
+## Next conversation: build stories 1.4 → 1.5, then story 3.3
 
-Everything is planned and the tree is clean: stories 3.1, 3.2, and 3.4 are built, verified green,
-reviewed, and committed; the post-3.2 keepalive fix is in; improvement fix #28 (act instead of
-asking "proceed") is built and committed; the improvement backlog (#26/#27/#29) is ticketed as
-refined, user-approved stories 1.3/1.4/1.5 in epic-chat-core (planning commit 2026-12-11). The
-extension is public as MZ browser AI Assistant.
+Story 1.3 (queued messages) is built, verified green, reviewed, and committed (2026-12-11); it landed
+the panel-side queue state machine that 1.4 and 1.5 build on. The remaining improvement-lane stories
+are 1.4 and 1.5, then story 3.3. The extension is public as MZ browser AI Assistant.
 
 Build order (one ordered lane — each story builds on the previous one's App.tsx
 send/streaming/render state):
 
-1. **Story 1.3 "Messages sent during a turn queue and send in order"** — build via `bmad-build`
-   with the ticket ref `1.3` (file
-   `_bmad-output/initiative-browser-ai-assistant/tickets/epic-chat-core/tickets/story-messages-sent-during-a-turn-queue-and-send-in-order.md`).
-   Assumptions to honor (story Notes): a failed queued turn surfaces the error and the queue
-   continues; switch/New clears the queue; the queue is transient (never persisted until dispatched).
-   The background turn protocol (one `chat_send` → one turn, AD-2) stays unchanged — the queue is
-   panel-side.
-2. **Story 1.4 "The working indicator shows progress while a turn runs"** — `bmad-build` ref `1.4`.
+1. **Story 1.4 "The working indicator shows progress while a turn runs"** — `bmad-build` ref `1.4`
+   (file
+   `_bmad-output/initiative-browser-ai-assistant/tickets/epic-chat-core/tickets/story-the-working-indicator-shows-progress-while-a-turn-runs.md`).
    Reasoning is display-only, never persisted; activity events are a new additive Background→panel
    message. Build-time open question: which reasoning delta field the configured providers stream
    (`reasoning`, `reasoning_content`, or none — confirm at build; the fallback covers absence).
-3. **Story 1.5 "Assistant output renders as sanitized Markdown"** — `bmad-build` ref `1.5`. Binds
-   INV-3: model output can be page-influenced, so sanitize strictly and never inject raw HTML;
+2. **Story 1.5 "Assistant output renders as sanitized Markdown"** — `bmad-build` ref `1.5` (file
+   `_bmad-output/initiative-browser-ai-assistant/tickets/epic-chat-core/tickets/story-assistant-output-renders-as-sanitized-markdown.md`).
+   Binds INV-3: model output can be page-influenced, so sanitize strictly and never inject raw HTML;
    assistant bubbles only; links open http(s)-only via the background (`chrome.tabs`). Choose the
    Markdown library in the build plan under the no-raw-HTML constraint and pin it in the arch spine
    §Stack at build (convention from story 3.2/happy-dom).
@@ -270,22 +279,21 @@ send/streaming/render state):
 Then **story 3.3 "Vision-gated screenshots"**
 (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-vision-gated-screenshots.md`)
 — the last unbuilt epic-3 story — then Phase 5 (verify & document). Each story is its own
-`bmad-build` run with its own plan checkpoint; unit tests carry acceptance (all three tickets have
-hitl false). Load-unpacked and real-key steps are human; the optional manual demos (FOLLOWUP #22/#24)
-and the #28 real-key behavior check can be folded into one live session or skipped. Tree note:
+`bmad-build` run with its own plan checkpoint; unit tests carry acceptance (these tickets have hitl
+false). Load-unpacked and real-key steps are human; the optional manual demos (FOLLOWUP #22/#24) and
+the #28 real-key behavior check can be folded into one live session or skipped. Tree note:
 `tickets.py next` still lists 3.x as blocked by the epic-page-reading gate — a tree formality; the
 real dependencies are complete, and `bmad-build` accepts explicitly named tickets. Follow phase
 rules each phase: implement → test → commit only if clean → update all four `_local/` docs →
 handoff instructions. A fresh invocation:
 
-> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 3.1/3.2/3.4 are built and committed;
-> the keepalive fix and improvement fix #28 are in; the extension is public as MZ browser AI
-> Assistant. The improvement backlog is planned: build the refined stories in order via `bmad-build`
-> — 1.3 (queued messages), 1.4 (richer working indicator), 1.5 (sanitized Markdown rendering) —
-> then story 3.3 (vision-gated screenshots), unless the user directs otherwise. Load-unpacked and
-> real-key steps are human (hitl); optional manual demos can be folded in or skipped. Follow phase
-> rules: implement → test → commit only if clean → update all four `_local/` docs → handoff
-> instructions.
+> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 1.1/1.2/1.3, 2.1/2.2, and 3.1/3.2/3.4
+> are built and committed; the keepalive fix and improvement fix #28 are in; the extension is public
+> as MZ browser AI Assistant. Build the remaining improvement-lane stories in order via `bmad-build`
+> — 1.4 (richer working indicator), 1.5 (sanitized Markdown rendering) — then story 3.3 (vision-gated
+> screenshots), unless the user directs otherwise. Load-unpacked and real-key steps are human (hitl);
+> optional manual demos can be folded in or skipped. Follow phase rules: implement → test → commit
+> only if clean → update all four `_local/` docs → handoff instructions.
 
 ## Pointers
 
