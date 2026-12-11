@@ -101,6 +101,12 @@ describe('loadSettings', () => {
     expect(loaded.budget).toEqual(DEFAULT_SETTINGS.budget);
   });
 
+  it('raises a stored legacy default tool-call cap (10) to the new default (#33)', async () => {
+    await chrome.storage.local.set({ [SETTING_KEYS.budgetMaxToolCalls]: 10 });
+    const loaded = await loadSettings();
+    expect(loaded.budget.maxToolCalls).toBe(DEFAULT_SETTINGS.budget.maxToolCalls);
+  });
+
   it('falls back to DuckDuckGo (blank engine) for a non-string search engine', async () => {
     await chrome.storage.local.set({ [SETTING_KEYS.searchEngine]: 42 });
     const loaded = await loadSettings();

@@ -278,6 +278,11 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   agent loop pairs over-cap calls with "skipped" results and streams one final tools-disabled answer,
   with the partial note trailing. 201 tests green. A live re-test remains. Plan:
   `_bmad-output/initiative-browser-ai-assistant/plan-32-read-after-open-and-answer-at-cap.md`.
+- **Live-test fix #33: 10-call cap cut off research turns (2026-12-11):** the user hit the
+  `budget.maxToolCalls` = 10 default on multiple research turns (reads and actions share the budget).
+  Raised the default to 100 (runaway failsafe) and added a load-time migration so a stored 10 adopts
+  the new default; the field stays editable in Settings and the loop answers at the cap. 202 tests
+  green. Plan: `_bmad-output/initiative-browser-ai-assistant/plan-33-raise-tool-call-cap.md`.
 
 ## Next conversation: build stories 1.4 → 1.5, then story 3.3
 
@@ -314,8 +319,8 @@ handoff instructions. A fresh invocation:
 
 > Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 1.1/1.2/1.3, 2.1/2.2, and 3.1/3.2/3.4
 > are built and committed; the keepalive fix, improvement fix #28, and live-test fixes #30 (tool-call
-> wire format) and #31 (read opened tabs) and #32 (read after open + answer at the cap) are in; the
-> extension is public as MZ browser AI Assistant.
+> wire format), #31 (read opened tabs), #32 (read after open + answer at the cap) and #33 (raised
+> tool-call cap) are in; the extension is public as MZ browser AI Assistant.
 > Build the remaining improvement-lane stories in order via `bmad-build` — 1.4 (richer working
 > indicator), 1.5 (sanitized Markdown rendering) — then story 3.3 (vision-gated screenshots), unless
 > the user directs otherwise. Load-unpacked and real-key steps are human (hitl); optional manual demos

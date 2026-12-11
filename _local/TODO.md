@@ -182,6 +182,10 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   waits for a loading active tab before extraction; the agent loop streams a final tools-disabled
   answer when the cap is hit (the partial note trails). 201 tests green; committed. A live re-test
   remains. Plan: `plan-32-read-after-open-and-answer-at-cap.md`.
+- Live-test fix #33 (2026-12-11): the 10-call default cap cut off live research turns (reads + actions
+  share the budget). Raised `budget.maxToolCalls` default to 100 (runaway failsafe), with a load-time
+  migration for a stored 10; still editable in Settings. 202 tests green; committed. Plan:
+  `plan-33-raise-tool-call-cap.md`.
 - Post-3.2 fix (2026-12-11): mid-stream "Connection to the assistant was lost" banner. Root cause:
   Chrome recycles the MV3 worker after ~30s without events, and quiet turn gaps exceeded that — the
   rolling-summary provider pass forwards no panel traffic, and slow first tokens, tool rounds, and

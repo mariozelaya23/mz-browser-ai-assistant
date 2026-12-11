@@ -96,7 +96,8 @@ verbatim and falling back to drop-oldest truncation if the summary call fails (a
 rethrows — disconnect still ends the turn); `lib/agent-loop.ts` enforces `budget.maxToolCalls` in
 the dispatch path — a cap hit completes the turn with a visible partial-results report streamed over
 the existing channel instead of throwing. Budgets are settings (`budget.pageTokens` 8000,
-`budget.summaryThreshold` 6000, `budget.maxToolCalls` 10; clamp-on-load minimums in `types.ts`),
+`budget.summaryThreshold` 6000, `budget.maxToolCalls` 100 (raised from 10 on 2026-12-11 — a runaway
+failsafe, not a working limit); clamp-on-load minimums in `types.ts`),
 editable in the settings form; the content-script valve rose to 40k chars so the budget is the
 effective control. Summaries are never persisted (context assembly only); persistence stays
 user+assistant per turn.
@@ -168,6 +169,11 @@ the model just opened instead of returning "unavailable"), and at the tool-call 
 makes one final tools-disabled answer round with the partial-results note trailing — the turn now
 answers instead of stopping on the note. See `plan-32-read-after-open-and-answer-at-cap.md`.
 
+Live-test fix #33 (2026-12-11): `budget.maxToolCalls` default raised 10 → 100 (a runaway-loop
+failsafe, not a working limit; reads and actions share it), with a load-time migration that adopts the
+new default for a stored 10. The field remains editable in Settings. See
+`plan-33-raise-tool-call-cap.md`.
+
 Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web_search`,
 `click`, `type`, `scroll`; optional `screenshot` (vision models only; decision in FOLLOWUP).
 Registry status: `get_page` (2.1), `navigate`/`open_tab`/`web_search`/`list_tabs`/`switch_tab` (3.1),
@@ -189,7 +195,8 @@ dependency pinned in §Stack at build (1.5, E01-REQ-07, INV-3).
   ≈4 chars/token); older messages roll into a labeled summary when estimated history exceeds
   `budget.summaryThreshold` (default 6000 — an absolute estimated-token count per the 2026-12-09
   user decision; the "60–70% of model context" guideline is what users apply when tuning it);
-  the tool loop caps at `budget.maxToolCalls` (default 10) with a partial-results report. All three
+  the tool loop caps at `budget.maxToolCalls` (default 100 since 2026-12-11; a runaway guard, and the
+  loop answers at the cap) with a partial-results note. All three
   are settings, editable in the settings form.
 - Cross-session per-site memory: deferred epic (architecture leaves room).
 
@@ -264,7 +271,8 @@ host_permissions `<all_urls>` (page read/act + provider fetch without CORS issue
   `search.engine`; it opens the results URL in a tab (cross-browser, no parsing).
 - Gated action set: exactly navigate, open_tab, web_search, click, type, scroll;
   list_tabs/switch_tab auto-execute (non-mutating).
-- Architecture knobs defaulting at build (assumptions in the spine): max 10 tool calls/turn,
-  2 malformed-tool-call retries, page budget 6–8k tokens, summary threshold 60–70% of context.
+- Architecture knobs defaulting at build (assumptions in the spine): max 100 tool calls/turn (raised
+  from 10 on 2026-12-11 — a runaway failsafe), 2 malformed-tool-call retries, page budget 6–8k tokens,
+  summary threshold 60–70% of context.
 - Epic/story tree: 3 epics (chat core → page reading → browser actions), 7 stories; story 1.1
   folds in the WXT scaffold. Full contracts live in `_bmad-output/`, not here.

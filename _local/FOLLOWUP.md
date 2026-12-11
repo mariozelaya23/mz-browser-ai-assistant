@@ -154,6 +154,12 @@
     and streams one final tools-disabled answer round, with the partial-results note trailing the
     answer. 201 tests green. A live re-test remains. Plan:
     `_bmad-output/initiative-browser-ai-assistant/plan-32-read-after-open-and-answer-at-cap.md`.
+33. **Tool-call cap too low** — **RESOLVED 2026-12-11:** the user hit the 10-call default on several
+    live research turns (reads and actions share the budget). Raised `budget.maxToolCalls` default to
+    100 — a runaway failsafe, not a working limit — and added a load-time migration that adopts the
+    new default when the stored value is the old 10; the field stays editable in Settings. The loop
+    still answers at the cap. 202 tests green. Plan:
+    `_bmad-output/initiative-browser-ai-assistant/plan-33-raise-tool-call-cap.md`.
 
 ## Deferred / out of scope for MVP
 

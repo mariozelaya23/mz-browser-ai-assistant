@@ -46,7 +46,11 @@ export interface BudgetSettings {
   pageTokens: number;
   /** Absolute estimated-token threshold above which older history rolls into a summary. */
   summaryThreshold: number;
-  /** Max tool calls the agent loop dispatches per turn before the partial-results report. */
+  /**
+   * Hard safety cap on tool calls per turn (a runaway-loop guard, not a working
+   * limit). At the cap the loop still answers from what it gathered. Generous by
+   * default; lower it in Settings to bound spend on long research turns.
+   */
   maxToolCalls: number;
 }
 
@@ -87,7 +91,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   budget: {
     pageTokens: 8000,
     summaryThreshold: 6000,
-    maxToolCalls: 10,
+    maxToolCalls: 100,
   },
   search: {
     engine: '',

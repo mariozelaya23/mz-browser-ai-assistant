@@ -56,6 +56,20 @@ function asBudget(value: unknown, key: keyof BudgetSettings): number {
   return asNumber(value, BUDGET_MINIMUMS[key], DEFAULT_SETTINGS.budget[key]);
 }
 
+/**
+ * The old default cap (10) starved research turns that read pages as well as
+ * act. A stored value equal to it is the untuned default, not a deliberate
+ * choice, so it adopts the raised default; any other value is respected.
+ */
+const LEGACY_DEFAULT_MAX_TOOL_CALLS = 10;
+
+function asMaxToolCalls(value: unknown): number {
+  if (value === LEGACY_DEFAULT_MAX_TOOL_CALLS) {
+    return DEFAULT_SETTINGS.budget.maxToolCalls;
+  }
+  return asBudget(value, 'maxToolCalls');
+}
+
 /** Returns null when the settings are complete enough to save, else an inline message. */
 export function validateSettings(settings: AppSettings): string | null {
   if (!settings.provider.apiKey.trim()) {
@@ -117,7 +131,7 @@ export async function loadSettings(): Promise<AppSettings> {
   const budget: BudgetSettings = {
     pageTokens: asBudget(stored[SETTING_KEYS.budgetPageTokens], 'pageTokens'),
     summaryThreshold: asBudget(stored[SETTING_KEYS.budgetSummaryThreshold], 'summaryThreshold'),
-    maxToolCalls: asBudget(stored[SETTING_KEYS.budgetMaxToolCalls], 'maxToolCalls'),
+    maxToolCalls: asMaxToolCalls(stored[SETTING_KEYS.budgetMaxToolCalls]),
   };
   const search: SearchSettings = {
     engine: asString(stored[SETTING_KEYS.searchEngine], DEFAULT_SETTINGS.search.engine),
