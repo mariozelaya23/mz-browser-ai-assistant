@@ -107,13 +107,15 @@
 26. **Queued messages** — while a turn streams, the composer is disabled and the user must wait
     before sending anything else. Add a send queue: allow composing/sending during a running turn
     and dispatch queued messages in order when the turn ends, with per-item cancel. Owner: next
-    chat-core/UI story.
+    chat-core/UI story. **TICKETED 2026-12-11:** refined story 1.3 (epic-chat-core) — build via
+    `bmad-build`.
 27. **Richer working indicator (reasoning visibility)** — the panel shows a static "…" bubble while
     waiting. Replace it with a working state like Cline/Kilo Code: elapsed time, streamed
     reasoning/thinking text when the provider exposes it (OpenAI-compatible `reasoning` /
-    `reasoning_content` deltas vary by model — confirm at build), and the current activity (tool
+    `reasoning_content` deltas vary by model — confirm at build),     and the current activity (tool
     call, page read, waiting for confirmation). Fallback when no reasoning stream exists: animated
-    status + elapsed time + tool-activity lines.
+    status + elapsed time + tool-activity lines. **TICKETED 2026-12-11:** refined story 1.4
+    (epic-chat-core); the reasoning-delta field question stays an open build-time item in that story.
 28. **Assistant asks "proceed?" instead of acting** — **RESOLVED 2026-12-11 (prompt fix):** the
     model ended turns with "What I'd do next … shall I proceed?" because the system prompt said
     mutating actions need the user's confirmation, so it asked in chat instead of calling the tool —
@@ -127,7 +129,8 @@
 29. **Render assistant output as rich text** — assistant messages render raw Markdown. Render it
     (headings, lists, emphasis, inline code, fenced code blocks, links, tables) with sanitized HTML:
     model output can be page-influenced (AD-3/INV-3), so sanitize strictly and never inject raw
-    HTML; open links via `chrome.tabs`. Owner: next UI story.
+    HTML; open links via `chrome.tabs`. Owner: next UI story. **TICKETED 2026-12-11:** refined story
+    1.5 (epic-chat-core), binding INV-3.
 
 ## Deferred / out of scope for MVP
 

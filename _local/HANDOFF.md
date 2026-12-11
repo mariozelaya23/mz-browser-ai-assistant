@@ -228,43 +228,61 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   wording rephrased config-independently; docs-before-commit), 0 deferred. Plan status `built`
   (`_bmad-output/initiative-browser-ai-assistant/plan-28-act-instead-of-asking.md`). Real-key
   behavior check is an optional hitl probe (fold into the next live demo).
+- **Improvement backlog planned (2026-12-11):** FOLLOWUP #26/#27/#29 are ticketed as refined
+  stories in **epic-chat-core** — **1.3 "Messages sent during a turn queue and send in order"**
+  (E01-REQ-05), **1.4 "The working indicator shows progress while a turn runs"** (E01-REQ-06),
+  **1.5 "Assistant output renders as sanitized Markdown"** (E01-REQ-07, binds INV-3). One ordered
+  lane (1.3 → 1.4 → 1.5: shared App.tsx send/streaming/render state machine), ahead of story 3.3;
+  the user approved all three (assumptions live in the story Notes: failed queued turn continues
+  the queue; switch/New clears the queue; queue and reasoning are ephemeral; assistant-only
+  Markdown with http(s)-only links; Markdown library chosen at build and pinned in arch spine
+  §Stack). Validated: spec_lint 0 findings, `tickets.py trace` clean, status clean. No `ux-*` run
+  (hobby stakes; Decision recorded in the epic Notes).
 
-## Next conversation: the remaining improvement backlog (#26/#27/#29) — story 3.3 after
+## Next conversation: build stories 1.3 → 1.4 → 1.5, then story 3.3
 
-Stories 3.1, 3.2, and 3.4 are built, verified green, reviewed, and committed; the post-3.2 keepalive
-fix is in; the public repo is synced; improvement fix #28 (act instead of asking "proceed") is built
-and committed 2026-12-11. On 2026-12-11 the user queued four improvements from live use and chose to
-work on them next (details in `FOLLOWUP.md` #26–29 and `TODO.md` "Backlog"):
+Everything is planned and the tree is clean: stories 3.1, 3.2, and 3.4 are built, verified green,
+reviewed, and committed; the post-3.2 keepalive fix is in; improvement fix #28 (act instead of
+asking "proceed") is built and committed; the improvement backlog (#26/#27/#29) is ticketed as
+refined, user-approved stories 1.3/1.4/1.5 in epic-chat-core (planning commit 2026-12-11). The
+extension is public as MZ browser AI Assistant.
 
-1. Queued messages — send while a turn streams; dispatch in order (#26).
-2. Richer working indicator — reasoning/thinking visibility, elapsed time, and tool activity instead
-   of the static "…" bubble (#27).
-3. ~~Act instead of asking "proceed"~~ — **done 2026-12-11** (prompt fix in `lib/context.ts`; see
-   the state entry above).
-4. Rich-text assistant output — sanitized Markdown rendering (#29).
+Build order (one ordered lane — each story builds on the previous one's App.tsx
+send/streaming/render state):
 
-Recommended flow: plan the three remaining UI items into stories via BMad planning (Sofia turns
-`FOLLOWUP.md` #26/#27/#29 into tickets in the tree, or `bmad-build` freeform per item if the user
-prefers), then build them one at a time. Keep INV-3/AD-3 in mind for #29 — model output can be
-page-influenced, so sanitize strictly and never inject raw HTML. Story 3.3 "Vision-gated
-screenshots"
+1. **Story 1.3 "Messages sent during a turn queue and send in order"** — build via `bmad-build`
+   with the ticket ref `1.3` (file
+   `_bmad-output/initiative-browser-ai-assistant/tickets/epic-chat-core/tickets/story-messages-sent-during-a-turn-queue-and-send-in-order.md`).
+   Assumptions to honor (story Notes): a failed queued turn surfaces the error and the queue
+   continues; switch/New clears the queue; the queue is transient (never persisted until dispatched).
+   The background turn protocol (one `chat_send` → one turn, AD-2) stays unchanged — the queue is
+   panel-side.
+2. **Story 1.4 "The working indicator shows progress while a turn runs"** — `bmad-build` ref `1.4`.
+   Reasoning is display-only, never persisted; activity events are a new additive Background→panel
+   message. Build-time open question: which reasoning delta field the configured providers stream
+   (`reasoning`, `reasoning_content`, or none — confirm at build; the fallback covers absence).
+3. **Story 1.5 "Assistant output renders as sanitized Markdown"** — `bmad-build` ref `1.5`. Binds
+   INV-3: model output can be page-influenced, so sanitize strictly and never inject raw HTML;
+   assistant bubbles only; links open http(s)-only via the background (`chrome.tabs`). Choose the
+   Markdown library in the build plan under the no-raw-HTML constraint and pin it in the arch spine
+   §Stack at build (convention from story 3.2/happy-dom).
+
+Then **story 3.3 "Vision-gated screenshots"**
 (`_bmad-output/initiative-browser-ai-assistant/tickets/epic-browser-actions/tickets/story-vision-gated-screenshots.md`)
-remains the last unbuilt epic-3 story — build it after the improvements or when the user directs,
-then Phase 5 (verify & document). The optional story 3.1/3.2/3.4 manual demos (FOLLOWUP #22/#24:
-gate-confirmed search, decline, `chrome://` refusal, tab overview, auto-approve, gated
-click/type/scroll) can be folded in or skipped; the #28 real-key behavior check is likewise an
-optional probe for the next live demo. Tree note: `tickets.py next` still lists 3.x as blocked by
-the epic-page-reading gate — a tree formality; the real dependencies are complete, and `bmad-build`
-accepts explicitly named tickets. Follow phase rules each phase: implement → test → commit only if
-clean → update all four `_local/` docs → handoff instructions. A fresh invocation:
+— the last unbuilt epic-3 story — then Phase 5 (verify & document). Each story is its own
+`bmad-build` run with its own plan checkpoint; unit tests carry acceptance (all three tickets have
+hitl false). Load-unpacked and real-key steps are human; the optional manual demos (FOLLOWUP #22/#24)
+and the #28 real-key behavior check can be folded into one live session or skipped. Tree note:
+`tickets.py next` still lists 3.x as blocked by the epic-page-reading gate — a tree formality; the
+real dependencies are complete, and `bmad-build` accepts explicitly named tickets. Follow phase
+rules each phase: implement → test → commit only if clean → update all four `_local/` docs →
+handoff instructions. A fresh invocation:
 
-> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 3.1 (gate + navigation/tabs/search),
-> 3.2 (click/type/scroll page actions), and 3.4 (per-category auto-approve) are built, verified,
-> reviewed, and committed; the post-3.2 keepalive fix is in; improvement fix #28 (act instead of
-> asking "proceed") is done; the extension is public as MZ browser AI Assistant. Plan the three
-> remaining UI improvements (FOLLOWUP #26/#27/#29; TODO Backlog: queued messages, richer working
-> indicator, sanitized Markdown rendering) into stories and build them in sequence. Story 3.3
-> (vision-gated screenshots) comes after, unless the user directs otherwise. Load-unpacked and
+> Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 3.1/3.2/3.4 are built and committed;
+> the keepalive fix and improvement fix #28 are in; the extension is public as MZ browser AI
+> Assistant. The improvement backlog is planned: build the refined stories in order via `bmad-build`
+> — 1.3 (queued messages), 1.4 (richer working indicator), 1.5 (sanitized Markdown rendering) —
+> then story 3.3 (vision-gated screenshots), unless the user directs otherwise. Load-unpacked and
 > real-key steps are human (hitl); optional manual demos can be folded in or skipped. Follow phase
 > rules: implement → test → commit only if clean → update all four `_local/` docs → handoff
 > instructions.

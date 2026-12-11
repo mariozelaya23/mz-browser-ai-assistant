@@ -144,6 +144,13 @@ Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web
 Registry status: `get_page` (2.1), `navigate`/`open_tab`/`web_search`/`list_tabs`/`switch_tab` (3.1),
 per-category auto-approve (3.4), `click`/`type`/`scroll` (3.2); `screenshot` (3.3) is not built.
 
+Improvement backlog (planned 2026-12-11; refined stories 1.3–1.5 in epic-chat-core, built in lane
+order 1.3 → 1.4 → 1.5 before story 3.3): a panel-side send queue for messages typed during a turn
+(1.3, E01-REQ-05); a working indicator with elapsed time, activity lines, and optional reasoning
+deltas — display-only, never persisted (1.4, E01-REQ-06); sanitized Markdown rendering for assistant
+bubbles with http(s)-only link opening via the background, Markdown dependency pinned in §Stack at
+build (1.5, E01-REQ-07, INV-3).
+
 ## Context, memory, token budget
 
 - Multiple persistent conversations in IndexedDB; resumable across restarts.

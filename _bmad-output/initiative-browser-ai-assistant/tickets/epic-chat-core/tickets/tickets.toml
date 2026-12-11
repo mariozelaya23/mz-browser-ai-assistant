@@ -32,3 +32,51 @@ hitl = false
 risk = "low"
 refine = true
 references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-6)"]
+
+[[entry]]
+id = 3
+type = "story"
+title = "Messages sent during a turn queue and send in order"
+description = "Mario can type and send follow-ups while the assistant streams: they wait in a visible queue and dispatch in order when the transcript goes idle, each as a normal turn."
+verify = "Send two messages during a streaming reply: after the reply completes both send in order, and a cancelled queued message never sends."
+covers = ["E01-REQ-05"]
+okrs = []
+invariants = ["INV-1"]
+context = ["_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md"]
+after = [1, 2]
+hitl = false
+risk = "medium"
+refine = true
+references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-2, AD-6)"]
+
+[[entry]]
+id = 4
+type = "story"
+title = "The working indicator shows progress while a turn runs"
+description = "Instead of a static \"…\" bubble, the panel shows elapsed time, the current activity (tool call, page read, waiting for confirmation), and streamed reasoning text when the provider exposes it."
+verify = "During a turn the working bubble shows elapsed time and activity lines; a reasoning-capable model also streams its thinking text there."
+covers = ["E01-REQ-06"]
+okrs = []
+invariants = ["INV-1"]
+context = ["_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md"]
+after = [3]
+hitl = false
+risk = "low"
+refine = true
+references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-1, AD-2)"]
+
+[[entry]]
+id = 5
+type = "story"
+title = "Assistant output renders as sanitized Markdown"
+description = "Assistant messages render headings, lists, emphasis, code, links, and tables from sanitized Markdown; raw HTML never injects, and clicking a link opens it in a new tab."
+verify = "A reply with a list, code block, and link renders formatted; injected HTML shows as inert text; clicking a link opens a new tab."
+covers = ["E01-REQ-07"]
+okrs = []
+invariants = ["INV-1", "INV-3"]
+context = ["_bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md"]
+after = [4]
+hitl = false
+risk = "medium"
+refine = true
+references = ["architecture — _bmad-output/initiative-browser-ai-assistant/arch-spine-browser-ai-assistant/arch-spine-browser-ai-assistant.md (AD-3)"]
