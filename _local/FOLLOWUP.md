@@ -102,6 +102,30 @@
     BMad/agent tooling under `_bmad/`, `.agents/`, and `.claude/`; no secrets, but if the public
     surface should be app-only, move those directories to a private branch or split the repo.
 
+## Requested improvements (2026-12-11, user — from live use)
+
+26. **Queued messages** — while a turn streams, the composer is disabled and the user must wait
+    before sending anything else. Add a send queue: allow composing/sending during a running turn
+    and dispatch queued messages in order when the turn ends, with per-item cancel. Owner: next
+    chat-core/UI story.
+27. **Richer working indicator (reasoning visibility)** — the panel shows a static "…" bubble while
+    waiting. Replace it with a working state like Cline/Kilo Code: elapsed time, streamed
+    reasoning/thinking text when the provider exposes it (OpenAI-compatible `reasoning` /
+    `reasoning_content` deltas vary by model — confirm at build), and the current activity (tool
+    call, page read, waiting for confirmation). Fallback when no reasoning stream exists: animated
+    status + elapsed time + tool-activity lines.
+28. **Assistant asks "proceed?" instead of acting** — the model ends turns with "What I'd do
+    next … shall I proceed?" and the user must type "proceed", even with all three auto-approve
+    categories checked. Root cause: the system prompt says mutating actions need the user's
+    confirmation, so the model asks in chat instead of calling the tool — the background gate (or
+    auto-approve) is the real confirmation point. Fix direction: the prompt states that confirmation
+    is handled by the panel automatically and the model should call tools directly, never ask for
+    permission in chat; verify with a real-key demo. Owner: small prompt fix (`lib/context.ts`).
+29. **Render assistant output as rich text** — assistant messages render raw Markdown. Render it
+    (headings, lists, emphasis, inline code, fenced code blocks, links, tables) with sanitized HTML:
+    model output can be page-influenced (AD-3/INV-3), so sanitize strictly and never inject raw
+    HTML; open links via `chrome.tabs`. Owner: next UI story.
+
 ## Deferred / out of scope for MVP
 
 14. Voice/audio input (explicitly out of scope per user).

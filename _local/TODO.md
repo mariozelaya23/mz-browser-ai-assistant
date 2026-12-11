@@ -144,3 +144,15 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   the worker's idle timer (capped at 10 minutes per turn so a truly hung call still fails visibly).
   A mid-stream port loss now also restores the sent draft and drops the failed turn's bubbles,
   mirroring the provider-error path. Verified green: typecheck, 189 Vitest tests, lint, build.
+
+## Backlog — user-requested improvements (2026-12-11)
+
+Captured from live use (details in `FOLLOWUP.md` #26–29). To be planned after story 3.3 / Phase 5
+at the user's direction:
+
+1. **Queued messages** — send while a turn is streaming; dispatch queued messages in order.
+2. **Richer working indicator** — reasoning/thinking visibility, elapsed time, and tool activity
+   (Cline/Kilo-style) instead of the static "…" bubble.
+3. **Act instead of asking "proceed"** — the model should call tools directly (the gate or
+   auto-approve handles confirmation); prompt fix in `lib/context.ts`.
+4. **Rich-text assistant output** — render Markdown (sanitized) instead of raw text.

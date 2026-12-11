@@ -212,6 +212,12 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   turn so a truly hung call still fails visibly). A mid-stream port loss now also restores the sent
   draft and drops the failed turn's bubbles, mirroring the provider-error path. Verified green:
   typecheck, 189 Vitest tests, lint, build.
+- **Improvement requests captured (2026-12-11, user):** queued messages while a turn streams; a
+  richer working indicator with reasoning visibility (Cline/Kilo-style) instead of the static "…"
+  bubble; the model should act instead of asking "shall I proceed?" even with all auto-approve
+  categories checked (prompt fix in `lib/context.ts`); and Markdown-rich rendering of assistant
+  output. Details in `FOLLOWUP.md` #26–29 and `TODO.md` "Backlog"; schedule after story 3.3 /
+  Phase 5 per the user.
 
 ## Next conversation: story 3.3 (vision-gated screenshot) — or the manual demos
 
@@ -224,7 +230,9 @@ and Phase 5 (verify & document) is next. The optional story 3.1/3.2/3.4 manual d
 click/type/scroll) can be folded into the start of the next session or skipped at the user's
 discretion. Tree note: `tickets.py next` still lists 3.x as blocked by the epic-page-reading gate —
 a tree formality; the real dependencies are complete, and `bmad-build` accepts explicitly named
-tickets. Follow phase rules each phase: implement → test → commit only if clean → update all four
+tickets. The user also queued four improvements (FOLLOWUP #26–29: queued messages, richer working
+indicator, act-instead-of-asking-proceed, Markdown rendering) to schedule after 3.3 / Phase 5.
+Follow phase rules each phase: implement → test → commit only if clean → update all four
 `_local/` docs → handoff instructions. A fresh invocation (when the user is ready for 3.3):
 
 > Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 3.1 (gate + navigation/tabs/search),
