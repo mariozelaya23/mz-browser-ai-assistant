@@ -163,6 +163,14 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   (`tickets/epic-chat-core/tickets/story-messages-sent-during-a-turn-queue-and-send-in-order-plan.md`).
   Ticket hitl is false — unit tests carry acceptance; the manual queue demo is recommended, not
   required. Next: story 1.4 (working indicator).
+- Live-test fix #30 (2026-12-11): a real-key side-panel test showed every tool-using turn failing on
+  the second provider round (`HTTP 400: messages[4].tool_call_id: expected a non-empty string`) — the
+  client sent loop-internal camelCase `toolCalls`/`toolCallId` verbatim, so no OpenAI `tool_calls`/
+  `tool_call_id` reached the gateway. Fixed in `lib/client.ts` (serialize outgoing messages to
+  snake_case + a generated `call_<uuid>` id when a streamed call omits one); 2 regression tests in
+  `lib/client.test.ts`. Verified green (199 Vitest tests, typecheck, lint, build); committed. A live
+  real-key tool round-trip re-test remains the hitl probe (FOLLOWUP #4b). Plan:
+  `plan-30-tool-call-wire-format.md`.
 - Post-3.2 fix (2026-12-11): mid-stream "Connection to the assistant was lost" banner. Root cause:
   Chrome recycles the MV3 worker after ~30s without events, and quiet turn gaps exceeded that — the
   rolling-summary provider pass forwards no panel traffic, and slow first tokens, tool rounds, and

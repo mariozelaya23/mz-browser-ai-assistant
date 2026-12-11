@@ -158,6 +158,33 @@ interface ChatCompletionChunk {
   error?: { message?: string };
 }
 
+/** OpenAI wire shape for a message: internal camelCase becomes the spec's snake_case keys. */
+interface WireChatMessage {
+  role: ChatMessage['role'];
+  content: string;
+  tool_calls?: ToolCall[];
+  tool_call_id?: string;
+}
+
+/**
+ * Serializes the internal message list for the provider (AD-1). The loop keeps
+ * tool calls in camelCase (`toolCalls`, `toolCallId`); the OpenAI-compatible
+ * wire format needs `tool_calls` and `tool_call_id`, and the gateway rejects a
+ * tool message without a non-empty `tool_call_id`.
+ */
+function toWireMessages(messages: ChatMessage[]): WireChatMessage[] {
+  return messages.map((message) => {
+    const wire: WireChatMessage = { role: message.role, content: message.content };
+    if (message.toolCalls && message.toolCalls.length > 0) {
+      wire.tool_calls = message.toolCalls;
+    }
+    if (message.toolCallId !== undefined) {
+      wire.tool_call_id = message.toolCallId;
+    }
+    return wire;
+  });
+}
+
 /** Streams an OpenAI chat-completions reply, invoking `onDelta` per content token and returning the accumulated tool calls. */
 export async function streamChatCompletion(
   options: StreamChatOptions,
@@ -177,7 +204,7 @@ export async function streamChatCompletion(
       headers,
       body: JSON.stringify({
         model: options.model,
-        messages: options.messages,
+        messages: toWireMessages(options.messages),
         stream: true,
         ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}),
       }),
@@ -272,12 +299,18 @@ export async function streamChatCompletion(
   }
 }
 
-/** Orders the accumulated tool calls by stream index; nameless fragments are dropped. */
+/**
+ * Orders the accumulated tool calls by stream index; nameless fragments are
+ * dropped. A provider that streams a call without an `id` (the deferred-work
+ * shape) gets a stable generated id here, so the assistant `tool_calls` entry
+ * and the tool result's `tool_call_id` always carry a non-empty matching value.
+ */
 function collectedToolCalls(pending: Map<number, ToolCall>): ToolCall[] {
   return [...pending.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([, call]) => call)
-    .filter((call) => call.function.name.length > 0);
+    .filter((call) => call.function.name.length > 0)
+    .map((call) => (call.id.length > 0 ? call : { ...call, id: `call_${crypto.randomUUID()}` }));
 }
 
 export interface ListModelsOptions {

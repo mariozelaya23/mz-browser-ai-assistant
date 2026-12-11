@@ -40,11 +40,15 @@
    enforceable from the extension and is not needed; PAYG remains the no-header fallback.
     (b) tool-calling fidelity through the gateway's API-translation layer (epic 3). Story 2.1 ships the
     tool loop and story 3.1 ships the first acting tools (`navigate`, `open_tab`, `web_search`,
-    `list_tabs`, `switch_tab`) behind the AD-4 gate; unit tests cover dispatch, but the real-key
-    gateway round-trip for a mutating tool remains unprobed (ticket hitl is false; the story 3.1
-    manual demo is recommended). The related deferral (client robustness to tool-call delta fragments
-    missing spec-required `index`/`id` fields) is recorded in `deferred-work.md` and settles with the
-    same probe. (c) CORS is bypassed by `<all_urls>` host permission.
+    `list_tabs`, `switch_tab`) behind the AD-4 gate. **Live test 2026-12-11 found the tool loop
+    broken:** the client sent loop-internal camelCase `toolCalls`/`toolCallId` verbatim, so the
+    gateway rejected every second round with `HTTP 400: messages[4].tool_call_id: expected a
+    non-empty string`. **Fixed** (#30,
+    `_bmad-output/initiative-browser-ai-assistant/plan-30-tool-call-wire-format.md`): `lib/client.ts`
+    now serializes messages to OpenAI snake_case (`tool_calls`/`tool_call_id`) and assigns a stable
+    `call_<uuid>` id when a streamed call omits one; `lib/client.test.ts` pins both. A live real-key
+    tool round-trip re-test remains the hitl probe (the original error path). (c) CORS is bypassed by
+    `<all_urls>` host permission.
 5. **IndexedDB availability inside the MV3 service worker** — **RESOLVED 2026-12-09 (hitl):** story
    1.2 ships Dexie over IndexedDB in the background; after closing and reopening the browser both
    conversations were listed and resumed with their own history, so IndexedDB works in the MV3 worker.

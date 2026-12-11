@@ -325,6 +325,81 @@ describe('streamChatCompletion', () => {
       ],
     });
   });
+
+  it('serializes assistant tool calls and tool results to the OpenAI wire format', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      sseResponse(['data: {"choices":[{"delta":{"content":"done"}}]}\n\ndata: [DONE]\n\n']),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const loopMessages: ChatMessage[] = [
+      { role: 'system', content: 'sys' },
+      { role: 'user', content: 'read the page' },
+      {
+        role: 'assistant',
+        content: '',
+        toolCalls: [
+          { id: 'call-1', type: 'function', function: { name: 'get_page', arguments: '{}' } },
+        ],
+      },
+      { role: 'tool', toolCallId: 'call-1', content: '<page_data>…</page_data>' },
+    ];
+
+    await streamChatCompletion({
+      preset: 'opencode-go',
+      apiKey: 'k',
+      model: 'm',
+      sessionId: 's',
+      messages: loopMessages,
+      onDelta: () => undefined,
+    });
+
+    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
+    expect(body.messages[2]).toEqual({
+      role: 'assistant',
+      content: '',
+      tool_calls: [
+        { id: 'call-1', type: 'function', function: { name: 'get_page', arguments: '{}' } },
+      ],
+    });
+    expect(body.messages[3]).toEqual({
+      role: 'tool',
+      content: '<page_data>…</page_data>',
+      tool_call_id: 'call-1',
+    });
+    // The internal camelCase keys never reach the provider.
+    expect(body.messages[2].toolCalls).toBeUndefined();
+    expect(body.messages[3].toolCallId).toBeUndefined();
+  });
+
+  it('assigns a non-empty fallback id when a streamed tool call has no id', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse([
+          `data: ${JSON.stringify({
+            choices: [
+              { delta: { tool_calls: [{ index: 0, function: { name: 'get_page', arguments: '{}' } }] } },
+            ],
+          })}\n\n`,
+          '\ndata: [DONE]\n\n',
+        ]),
+      ),
+    );
+
+    const result = await streamChatCompletion({
+      preset: 'opencode-go',
+      apiKey: 'k',
+      model: 'm',
+      sessionId: 's',
+      messages,
+      onDelta: () => undefined,
+    });
+
+    const call = result.toolCalls[0];
+    expect(call?.function.name).toBe('get_page');
+    expect(call?.id).toMatch(/^call_/);
+  });
 });
 
 describe('listModels', () => {

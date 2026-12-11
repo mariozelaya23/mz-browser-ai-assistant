@@ -150,6 +150,13 @@ entirely in the side panel. Covered by `lib/message-queue.test.tsx` (happy-dom c
 against the real `App` with a fake chrome port, 7 cases). No new dependency (happy-dom already
 pinned at story 3.2).
 
+Live-test fix #30 (2026-12-11): `lib/client.ts` now serializes the loop's messages to the provider
+wire format (`toolCalls` → `tool_calls`, `toolCallId` → `tool_call_id`) and assigns a generated
+`call_<uuid>` id when a streamed tool call omits one. Live testing showed the gateway rejected every
+second round (`messages[4].tool_call_id: expected a non-empty string`) because the internal camelCase
+fields were sent verbatim; the internal `ChatMessage` contract and the agent loop are unchanged. See
+`plan-30-tool-call-wire-format.md`.
+
 Tools (MVP): `get_page`, `list_tabs`, `switch_tab`, `open_tab`, `navigate`, `web_search`,
 `click`, `type`, `scroll`; optional `screenshot` (vision models only; decision in FOLLOWUP).
 Registry status: `get_page` (2.1), `navigate`/`open_tab`/`web_search`/`list_tabs`/`switch_tab` (3.1),

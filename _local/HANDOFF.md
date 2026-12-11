@@ -253,6 +253,16 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   crash the panel), 2 false; 0 deferred. Plan status `built`
   (`tickets/epic-chat-core/tickets/story-messages-sent-during-a-turn-queue-and-send-in-order-plan.md`).
   Ticket hitl is false; the manual queue demo is recommended. Stories 1.4/1.5 and 3.3 are NOT built.
+- **Live-test fix #30: tool calls failed the second provider round (2026-12-11):** live testing (side
+  panel against a real key) showed every turn that used a tool ending in
+  `HTTP 400: messages[4].tool_call_id: expected a non-empty string` after the first tool executed —
+  the client sent loop-internal camelCase `toolCalls`/`toolCallId` verbatim, so no OpenAI
+  `tool_calls`/`tool_call_id` ever reached the gateway (latent since story 2.1; unit tests mock the
+  client). `lib/client.ts` now serializes outgoing messages to the wire format and assigns a generated
+  `call_<uuid>` id when a streamed call omits one; two regression tests in `lib/client.test.ts` pin
+  the body shape and the fallback id. Verified green (199 Vitest tests, typecheck, lint, build);
+  committed. A live real-key tool round-trip re-test is the remaining hitl probe (FOLLOWUP #4b).
+  Plan: `_bmad-output/initiative-browser-ai-assistant/plan-30-tool-call-wire-format.md`.
 
 ## Next conversation: build stories 1.4 → 1.5, then story 3.3
 
@@ -288,12 +298,13 @@ rules each phase: implement → test → commit only if clean → update all fou
 handoff instructions. A fresh invocation:
 
 > Read `_local/HANDOFF.md` and `_local/TODO.md` first. Stories 1.1/1.2/1.3, 2.1/2.2, and 3.1/3.2/3.4
-> are built and committed; the keepalive fix and improvement fix #28 are in; the extension is public
-> as MZ browser AI Assistant. Build the remaining improvement-lane stories in order via `bmad-build`
-> — 1.4 (richer working indicator), 1.5 (sanitized Markdown rendering) — then story 3.3 (vision-gated
-> screenshots), unless the user directs otherwise. Load-unpacked and real-key steps are human (hitl);
-> optional manual demos can be folded in or skipped. Follow phase rules: implement → test → commit
-> only if clean → update all four `_local/` docs → handoff instructions.
+> are built and committed; the keepalive fix, improvement fix #28, and tool-call wire-format fix #30
+> are in; the extension is public as MZ browser AI Assistant. Build the remaining improvement-lane
+> stories in order via `bmad-build` — 1.4 (richer working indicator), 1.5 (sanitized Markdown
+> rendering) — then story 3.3 (vision-gated screenshots), unless the user directs otherwise.
+> Load-unpacked and real-key steps are human (hitl); optional manual demos can be folded in or
+> skipped. Follow phase rules: implement → test → commit only if clean → update all four `_local/`
+> docs → handoff instructions.
 
 ## Pointers
 
