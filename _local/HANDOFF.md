@@ -340,30 +340,56 @@ Phase 3 (this phase): **story 1.1 "First streamed conversation from the side pan
   — OKR-1..3, blocked-URL/decline/auto-approve paths, optional 1.3 queue / 1.4 working indicator /
   1.5 Markdown-link-injection / 3.3 vision demos, and the Firefox temporary load — is in
   `_local/PHASE5-VERIFICATION.md`; load unpacked and real-key steps are human. Phase 5 stays open
-  until that pass is signed off (the exit criterion is a passed checklist), then mark it done in
-  `TODO.md`.
+  until that pass is signed off. **2026-12-13: the user confirmed OKR-1 (conversations survive
+  restarts) and OKR-2 (page-aware Q&A) passed**; OKR-3, the optional demos, and the Firefox
+  temporary load remain.
+- **Phase 6 — panel UX improvements built (2026-12-13, uncommitted):** seven live-use requests from
+  the user, all implemented (plan `plan-34-panel-ux-phase6.md`). (1) Stop button — `chat_cancel`
+  aborts the turn; the background persists the user turn + partial reply (or a stopped note), and
+  the agent loop refuses further model rounds/tool dispatches after an abort. (2) A footer under each
+  finished turn with Copy (final report block only — action lines and progress narration excluded;
+  plan-35 follow-up), completion
+  time, duration, and `≈t/s`, with `clipboardWrite` in the manifest. (3) The conversation select
+  became a History page with title/date rows and
+  inline-confirm delete (`conversation_delete` → one Dexie transaction removing the conversation and
+  its messages); History/New are locked mid-turn. (4) The composer footer shows a clickable
+  `Preset · model` chip. (5) Image (max 4, 4 MB) and text-document (max 5, 200 KB) attachments;
+  images ride as `image_url` parts, documents as labeled/sanitized `<document_data>` blocks, and
+  history stores a `[Attached …]` summary only. (6) Voice notes: ≤60 s MediaRecorder → mono 16-bit
+  WAV (`lib/audio.ts`) → one OpenAI `input_audio` part, gated by the new `provider.audioInput`
+  setting. (7) Segmented turns: `[Action]` lines render as their own cards, replies as Markdown
+  bubbles, and finished-turn reasoning as a collapsible display-only card. New libs: `attachments`,
+  `audio`, `transcript`, `time`, `clipboard`, `page-links`; types gained `TurnAttachments`/
+  `AudioAttachment`/`PageLink`/`TurnMeta`, `ChatMessage.imageUrls`/`audio`/`reasoning`/`turnMeta`,
+  `STOPPED_REPLY_NOTE`, the new port messages, and the `'input'` error step. Plan-35 follow-up: page extraction now carries a bounded/deduped http(s) link
+  list (`lib/page-links.ts`) that `wrapPageData` appends as "Links on this page" (≤60 links / 6k
+  chars), and the system prompt requires a direct source URL per reported item (Source column in
+  tables) and forbids inventing URLs; copy writes the final report only, with time/duration/`≈t/s`
+  in a bottom footer.
+  No new dependencies. Verified green: typecheck, 21 files / 291 Vitest tests, lint, Chromium build
+  (573.68 kB total), Firefox MV2 build (573.71 kB; the usual two warnings). Not committed — the user
+  has not asked for a commit yet.
 
-## Next conversation: Phase 5 manual sign-off (hitl)
+## Next conversation: Phase 6 live demos + remaining Phase 5 sign-off (hitl)
 
-Automated Phase 5 verification is done: typecheck, 246 tests, lint, the Chromium build, and the
-Firefox build are green; README and the four `_local/` docs are refreshed. What remains is human:
-load the unpacked extension with a real provider key and work through
-`_local/PHASE5-VERIFICATION.md` (OKR-1..3, blocked/decline/auto-approve, optional 1.3–1.5/3.3
-demos, then the Firefox temporary load). Record Pass/Fail in the checklist. If everything passes,
-mark Phase 5 **done** in `TODO.md`, update the `_local/` docs with the sign-off, and commit. If a
-demo fails, capture the observed behavior in FOLLOWUP and fix it as a small follow-up phase before
-re-running the affected checks. A fresh invocation:
+Automated work is green for both the Phase 5 checks and the Phase 6 panel UX. What remains is human:
+load the unpacked extension with a real provider key and (a) work through the remaining
+`_local/PHASE5-VERIFICATION.md` rows (OKR-3, optional demos, Firefox temporary load), and (b) run the
+Phase 6 demo rows 6.1–6.8: stop mid-stream (then reload — the partial reply survives), Copy a
+response (final report only, with footer time/duration/≈t/s), open History and delete a conversation,
+check the model chip, attach an image + document, record a voice note on an audio-input model,
+confirm action/reasoning/reply cards, and ask for a researched list to verify per-item source URLs.
+Record
+Pass/Fail; if a demo fails, capture it in FOLLOWUP and fix it as a small follow-up phase. The Phase 6
+changes are currently uncommitted: commit only when the user asks. A fresh invocation:
 
-> Read `_local/HANDOFF.md` and `_local/TODO.md` first. All 8 stories are built and committed, the
-> Phase 5 automated checks are green (typecheck, 246 tests, lint, `npm run build`,
-> `npm run build:firefox`), and the extension is public as MZ browser AI Assistant. Continue Phase 5
-> (verify & document): the remaining work is the human demo checklist in
-> `_local/PHASE5-VERIFICATION.md` — load unpacked with a real key, verify OKR-1..3 plus
-> blocked-URL/decline/auto-approve paths and optionally the 1.3 queue, 1.4 working
-> indicator/reasoning, 1.5 formatted Markdown/link/injection, 3.3 vision-screenshot demos, and load
-> the Firefox temporary add-on. Record Pass/Fail; if clean, mark Phase 5 done in `TODO.md` and
-> commit the docs; if not, log findings in FOLLOWUP and fix them. Follow phase rules: verify → test →
-> commit only if clean → update all four `_local/` docs → handoff instructions.
+> Read `_local/HANDOFF.md` and `_local/TODO.md` first. All 8 stories and the Phase 6 panel UX
+> improvements are built; typecheck, 291 tests, lint, and both builds are green. Continue the human
+> verification: Phase 5 OKR-3 + optional demos + Firefox load, and the Phase 6 stop/copy/history/
+> model-chip/attachment/voice/segmented-card/citation demos. Record Pass/Fail in
+> `_local/PHASE5-VERIFICATION.md` rows 6.1–6.8. If clean, mark Phase 5 done
+> and Phase 6 verified in `TODO.md` and commit when the user asks; if not, log findings in FOLLOWUP
+> and fix them. Follow phase rules: verify → test → update all four `_local/` docs → handoff.
 
 ## Pointers
 
@@ -372,6 +398,8 @@ re-running the affected checks. A fresh invocation:
 - Planning output: `_bmad-output/initiative-browser-ai-assistant/` (initiative spec, arch spine,
   `tickets/` with 3 epic folders and 7 stories)
 - BMad deferrals from story reviews: `_bmad-output/initiative-browser-ai-assistant/deferred-work.md`
+- Phase 6 plans: `_bmad-output/initiative-browser-ai-assistant/plan-34-panel-ux-phase6.md`,
+  `plan-35-copy-and-source-citations.md`
 - Ops docs: `_local/TODO.md`, `_local/ARCHITECTURE.md`, `_local/FOLLOWUP.md`, this file
 - Phase 5 report + manual demo checklist: `_local/PHASE5-VERIFICATION.md`
 - Agent instructions: `AGENTS.md` (managed block — refresh via `bmad-project-context`)

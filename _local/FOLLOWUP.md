@@ -192,14 +192,46 @@
     `scripting` names as ignored unknown permissions. Cleanup candidates, not blockers: drop
     `scripting`, filter permissions per browser, and (if Firefox becomes a supported target) add
     `browser_specific_settings.gecko.id` plus the `data_collection_permissions` declaration.
-35. **Phase 5 manual checklist is human** — load unpacked, a real provider key, the OKR-1..3 demos
-    (plus blocked/decline/auto-approve), the optional 1.3–1.5/3.3 demos, and the Firefox temporary
-    load live in `_local/PHASE5-VERIFICATION.md`. Automated checks and both builds are green
-    (2026-12-11); Phase 5 closes after the human pass records Pass/Fail and any findings.
+35. **Phase 5 manual checklist is partly human** — OKR-1 and OKR-2 were **user-confirmed passed on
+    2026-12-13**; OKR-3 (gated actions), the optional 1.3–1.5/3.3 demos, and the Firefox temporary
+    load remain in `_local/PHASE5-VERIFICATION.md`. Automated checks and both builds are green
+    (2026-12-11; refreshed 2026-12-13 for Phase 6); Phase 5 closes after the remaining human pass
+    records Pass/Fail and any findings.
+
+## Phase 6 follow-ups (2026-12-13, panel UX)
+
+36. **Voice/audio input is now in scope** — the old MVP exclusion (#14 below) is superseded: Phase 6
+    adds a mic button, a manual `provider.audioInput` setting, and an OpenAI `input_audio` part
+    carrying a mono 16-bit WAV transcode of a ≤60 s recording. **Open:** `input_audio` support varies
+    by provider/model and cannot be probed from the model list; unsupported models return a provider
+    error. Live demo with an audio-capable model is the remaining hitl. If a gateway rejects WAV, a
+    transcription endpoint (Whisper-style) is the fallback design, not implemented.
+37. **Attachment live demo** — images (max 4) and text documents (max 5) reach the model as
+    `image_url` parts / `<document_data>` blocks; the transcript stores only a `[Attached …]` summary.
+    Live checks: an image question on a vision model, a document summarization, and an oversized or
+    unsupported file rejection. The vision flag is NOT required for user-attached images (only for
+    the screenshot tool); the provider decides.
+38. **Segmented actions are parsed from stored text** — action cards come from `[Action]` lines in
+    the assistant content, so old conversations render as cards with no migration. If a tool result
+    ever embeds a newline that starts with `[Action] `, it would appear as a card; a structured
+    action event is the future fix. Stop also extends persistence semantics: an explicit stop stores
+    the user turn + partial reply (or a stopped note), while disconnects/provider errors still store
+    nothing.
+39. **Source citations depend on the page's link list** — 2026-12-13 (plan-35): the content script now
+    extracts http(s) anchors (visible text, deduped, ≤80; page-link text capped at 120 chars) and
+    `wrapPageData` appends "Links on this page" (≤60 links / 6k chars, outside `pageTokens`). The
+    prompt requires a direct URL per reported item and a Source column in tables. **Open:** live
+    research re-test on a listing/search page (the user's rental case) to confirm per-item URLs;
+    anchor lists on heavy nav pages may need a visibility/relevance filter, and some sites render
+    links client-side after extraction. Never invent URLs is pinned in the prompt.
+40. **Copy now copies the final report only, with time/duration/≈t/s** — 2026-12-13 (plan-35): footer under the
+    turn; `turnMeta`/`reasoning` are display-only and stripped from port history. t/s uses the
+    ≈4 chars/token estimator (not provider usage). A live copy/paste check is part of demo 6.2.
 
 ## Deferred / out of scope for MVP
 
-14. Voice/audio input (explicitly out of scope per user).
+14. ~~Voice/audio input (explicitly out of scope per user).~~ **In scope since Phase 6 (2026-12-13);
+    see follow-up 36 above.**
 15. Per-site memory store ("remember I prefer…") — follow-up epic.
 16. Safari packaging.
 17. Chrome Web Store publishing.

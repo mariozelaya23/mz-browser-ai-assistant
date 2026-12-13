@@ -19,6 +19,10 @@ Fail / Skipped + note) and sign off at the end.
 | Chromium build | `npm run build` | `.output/chrome-mv3`, 548.91 kB total |
 | Firefox build | `npm run build:firefox` | `.output/firefox-mv2` (MV2), 548.94 kB total |
 
+Re-run after Phase 6 and the copy/citation follow-up (2026-12-13): typecheck clean, **21 files / 291
+tests**, lint clean, Chromium 573.68 kB total, Firefox MV2 573.71 kB (same two non-blocking
+warnings).
+
 Build details:
 
 - Chromium: `manifest_version` 3, `side_panel.default_path = sidepanel.html`, service worker
@@ -49,10 +53,10 @@ Preconditions:
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 1.1 | Send "Hello — reply in one sentence." | A reply streams; the conversation is listed in the header switcher | |
-| 1.2 | New → ask "What is this page about?" on a seed page → New → ask another question | Three conversations coexist in the switcher | |
-| 1.3 | Switch among the conversations | Each shows its own history; new messages append to the selected one | |
-| 1.4 | Quit and reopen the browser → open the side panel | Prior conversations are listed; the most recent auto-resumes with full history; selecting another resumes its own (OKR-1 Good band) | |
+| 1.1 | Send "Hello — reply in one sentence." | A reply streams; the conversation appears on the History page | |
+| 1.2 | New → ask "What is this page about?" on a seed page → New → ask another question | Three conversations coexist on the History page | |
+| 1.3 | Switch among the conversations from History | Each shows its own history; new messages append to the selected one | |
+| 1.4 | Quit and reopen the browser → open the side panel | History lists prior conversations; the most recent auto-resumes with full history; opening another resumes its own (OKR-1 Good band) | |
 
 ### OKR-2 — Page-aware Q&A from fresh extraction (epic-page-reading)
 
@@ -98,6 +102,22 @@ Gate ON, auto-approve OFF. Every mutating call should prompt; Confirm executes a
 | 4.5 | 3.3 vision | Enable **Model supports vision** with a vision model; on an http(s) page ask "What's on this screen? Use the screenshot tool." | Screenshot runs read-only (no prompt) and the answer describes the visible page; image is not persisted; on `chrome://` the capture is refused (INV-4); with vision OFF the tool is absent | |
 | 4.6 | 2.2 budget | Continue 2.6 and watch requests stay bounded | Page text truncates with a marker; a summary message replaces older turns; the turn still answers | |
 
+### Phase 6 — panel UX demos (2026-12-13, built)
+
+Run with a real key. These are the seven requests from live use; record Pass/Fail in the Result
+column (add rows if a step splits).
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 6.1 | Start a slow turn (e.g., "Research X and summarize"), then click **Stop** mid-stream; reload the side panel and reopen the conversation | The working indicator clears; the partial reply stays; after reload the conversation still shows the partial reply (the turn was persisted) | |
+| 6.2 | Finish a turn and click **Copy** under the response; paste somewhere | Only the reply prose is on the clipboard (no `[Action]` lines); the button flashes "Copied"; the footer shows completion time, duration, and `≈t/s` | |
+| 6.3 | Open **History**; open another conversation; return; delete a conversation via Delete → confirm | Opening loads the right history; the deleted row disappears; deleting the open conversation leaves an empty new chat | |
+| 6.4 | Look at the composer footer while a model is configured | `Preset · model` is shown; clicking it opens Settings | |
+| 6.5 | Attach one image and one small text document; ask "Describe the image and summarize the document" | Both reach the model; the user bubble/history shows `[Attached …]` lines; the stored transcript keeps the summary after reload | |
+| 6.6 | Enable **Model supports audio input**, record a short voice note, and send it to an audio-capable model | The note is attached as "Voice note"; the model answers from the audio; unsupported models report a provider error (expected) | |
+| 6.7 | Run a turn that uses a tool with a reasoning-capable model | Actions render as their own cards, the reply as a separate Markdown bubble, and reasoning in a collapsible Reasoning card; `Copy` copies the reply prose only | |
+| 6.8 | Ask for a research-style list from a search/listing page (e.g., "find rental candidates and give me the direct listing links") | The report cites a direct URL for each item (or a Source column in tables), using the page's "Links on this page" data; no invented URLs | |
+
 ### Firefox build/load (human)
 
 Build verified 2026-12-11: `npm run build:firefox` → `.output/firefox-mv2` with
@@ -124,13 +144,14 @@ Firefox target currently builds MV2, so the warning does not block a temporary l
 
 | Item | Result | Date / notes |
 |---|---|---|
-| Automated checks | **pass** | 2026-12-11 — typecheck, 246 tests, lint, Chromium + Firefox builds |
-| OKR-1 demo | pending | |
-| OKR-2 demo | pending | |
+| Automated checks | **pass** | 2026-12-11 — typecheck, 246 tests, lint, Chromium + Firefox builds; re-run 2026-12-13 after Phase 6 — typecheck, 20 files / 284 tests, lint, both builds |
+| OKR-1 demo | **pass** | 2026-12-13 — user confirmed conversations survive restarts |
+| OKR-2 demo | **pass** | 2026-12-13 — user confirmed page-aware Q&A works |
 | OKR-3 demo | pending | |
-| Optional demos | pending/skipped | |
-| Firefox load | pending | |
-| Docs refreshed | in progress | README + four `_local/` docs |
+| Optional demos | pending/skipped | 4.x rows |
+| Phase 6 demos | pending | 6.1–6.8 in section 2 (includes copy-only-prose + citation checks) |
+| Firefox load | pending | build is green; temporary load remains human |
+| Docs refreshed | in progress | README + four `_local/` docs; Phase 5 closes after OKR-3/optional/Firefox |
 
 After the human pass: fix anything the checklist reveals (a small follow-up phase, not a story
 rewrite), then mark Phase 5 **done** in `TODO.md` and hand off the next phase.

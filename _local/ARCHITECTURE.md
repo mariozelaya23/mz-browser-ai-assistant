@@ -238,13 +238,63 @@ The Firefox build warns about an extension ID and `data_collection_permissions` 
 requirement) — neither blocks a temporary load. The manual demo checklist (OKR-1..3,
 blocked/decline/auto-approve, optional 1.3–1.5/3.3 demos, Firefox load) lives in
 `_local/PHASE5-VERIFICATION.md`; load unpacked and the real key are human, so Phase 5 stays open
-until that pass is signed off. Ticket tree: 11/11 built, 0 open questions.
+until that pass is signed off. Ticket tree: 11/11 built, 0 open questions. User confirmed OKR-1 and
+OKR-2 passed on 2026-12-13 (automated part unchanged); OKR-3/Firefox remain.
+
+Phase 6 — panel UX (2026-12-13; plan `plan-34-panel-ux-phase6.md`). Seven Kilo-Code-parity
+improvements, all panel-lane plus additive background messages:
+
+- **Stop** — `chat_cancel` aborts the turn's `AbortController`. The background accumulates streamed
+  text and, on an explicit stop, persists the user turn + partial reply (or a stopped note) instead
+  of dropping it; the agent loop checks the signal before each round and each tool dispatch, so no
+  further acting tools run after Stop. A disconnect or provider error still persists nothing.
+- **Copy** — `AssistantTurn` renders a footer under each finished turn: a Copy button
+  (`lib/clipboard.ts`: async Clipboard API with an `execCommand` fallback) that copies the final
+  report block only (action-log lines and earlier progress narration are excluded), plus completion
+  time, duration, and an approximate `≈t/s` rate. Display-only `TurnMeta`/`reasoning` are stripped from port history
+  (`toHistory`) and never persisted; the manifest gained `clipboardWrite`. (Plan-35 follow-up.)
+- **History** — the header select became a `HistoryView` page (title + local date via `lib/time.ts`,
+  active marker, open/New/Back, inline-confirm delete). `conversation_delete` →
+  `deleteConversation` removes the conversation and its messages in one Dexie transaction (AD-6);
+  deleting the open conversation resets the panel. History/New are locked while a turn streams.
+- **Model chip** — the composer footer shows `PROVIDER_PRESET_LABELS[preset] · model` and opens
+  Settings.
+- **Attachments** — `lib/attachments.ts` validates images (max 4; PNG/JPEG/WebP/GIF; 4 MB) and
+  text documents (max 5; 200 KB; text-like extensions). The panel sends them with `chat_send`
+  (`TurnAttachments`); the background builds the model user message: images as `image_url` parts,
+  documents as labeled, sanitized `<document_data>` blocks (60k chars each / 120k total), and the
+  transcript stores only `composeUserText` (typed text + `[Attached …]` lines). Attachments are
+  loop-internal (AD-6 unchanged).
+- **Voice** — mic records up to 60 s with MediaRecorder; `lib/audio.ts` decodes via Web Audio,
+  downmixes to mono, and encodes 16-bit PCM WAV because OpenAI `input_audio` documents WAV/MP3.
+  One `input_audio` part rides the user message. Gated by the new manual `provider.audioInput`
+  checkbox (mirrors `provider.vision`); if decoding fails, the original container is sent when its
+  MIME maps to a supported format.
+- **Segmented turns** — `lib/transcript.ts` splits persisted assistant text into `[Action]` cards and
+  reply text; `AssistantTurn` renders action cards, Markdown reply bubbles, and (after `stream_end`)
+  a collapsible reasoning card from an ephemeral `ChatMessage.reasoning` field. Reasoning is never
+  persisted or sent to the provider. Streaming still renders plain text until the turn ends.
+
+Phase 6 follow-up — copy + source citations (2026-12-13, plan-35): the content-script extraction now
+carries `links` (`lib/page-links.ts`: http(s) anchors with visible text, deduped, ≤80, text ≤120
+chars). `wrapPageData` appends a sanitized "Links on this page" list (≤60 links / 6k chars, outside
+the `pageTokens` text budget), so the initial page block and `get_page` results expose direct item
+URLs. The system prompt requires each reported fact/list item to cite its source URL (a Source column
+in tables), tells the model to use the link list, and forbids inventing URLs. The finished-turn
+footer shows completion time/duration/`≈t/s`; `turnMeta` and `reasoning` are display-only.
+
+Type additions: `TurnAttachments`, `DocumentAttachment`, `AudioAttachment`, `TurnMeta`, `PageLink`,
+`ChatMessage.imageUrls` / `audio` / `reasoning` / `turnMeta`, `STOPPED_REPLY_NOTE`, `chat_cancel` /
+`conversation_delete` panel messages, `stream_cancelled` / `conversation_deleted` background messages,
+`provider.audioInput`, and the `'input'` error step. No new dependencies.
 
 ## Context, memory, token budget
 
 - Multiple persistent conversations in IndexedDB; resumable across restarts.
 - Page content re-extracted per turn; only short excerpts persisted in history.
-- Per-turn context = system prompt + rolling summary + last N turns + page extraction.
+- Per-turn context = system prompt + rolling summary + last N turns + page extraction + optional
+  user attachments (Phase 6: images, labeled documents, one WAV voice note; one-shot, summarized as
+  text in later history).
   Implemented (story 2.2, 2026-12-09): page text truncates to `budget.pageTokens` (default 8000,
   ≈4 chars/token); older messages roll into a labeled summary when estimated history exceeds
   `budget.summaryThreshold` (default 6000 — an absolute estimated-token count per the 2026-12-09
@@ -274,12 +324,16 @@ until that pass is signed off. Ticket tree: 11/11 built, 0 open questions.
   the image is attached as labeled `<page_data status="screenshot">` data in the model context and is
   never persisted.
 - Action log in transcript: `[Action] tool → target — done|declined|refused|failed|auto-approved`
-  lines stream with the assistant text and persist with successful turns; durability on failed turns
-  is deferred.
+  lines stream with the assistant text and persist with successful turns and with explicitly stopped
+  turns (the partial reply is stored; Phase 6); failed/disconnected turns still persist nothing.
+  Since Phase 6 the panel renders those lines as separate action cards.
 - URL blocklist: never act on `chrome://`, `edge://`, Web Store, etc.; mutating tab targets must also
   be http(s). Blocked targets are refused before prompting and reported to the model.
 - Page content always wrapped as data (`<page_data>`); tab overview data is wrapped in `<tabs_data>`;
-  the system prompt forbids treating page text as instructions.
+  attached documents are wrapped in `<document_data>` (Phase 6); the system prompt forbids treating
+  page/document text as instructions. User-attached images are explicit context, not page data.
+- Stored transcripts keep only text: attachments and voice notes are loop-internal and summarized as
+  `[Attached …]` lines; the finished-turn reasoning card is display-only and disappears on reload.
 
 ## Providers (verified 2026-12-09 against opencode.ai docs)
 
@@ -319,10 +373,11 @@ Keys live only in `chrome.storage.local` at runtime; never in repo/docs.
 ## Permissions (manifest, MVP)
 
 `tabs`, `storage`, `sidePanel` (Chromium; the Firefox MV2 build maps the panel to
-`sidebar_action`), host_permissions `<all_urls>` (page read/act + provider fetch without CORS
-issues). The manifest also declares `scripting`, which no current code uses (content scripts are
-static) — a candidate for removal in a permission-hygiene pass; the Firefox MV2 build carries the
-Chromium-only `sidePanel`/`scripting` names as ignored unknown permissions.
+`sidebar_action`), `clipboardWrite` (Phase 6 copy button), host_permissions `<all_urls>` (page
+read/act + provider fetch without CORS issues). The manifest also declares `scripting`, which no
+current code uses (content scripts are static) — a candidate for removal in a permission-hygiene
+pass; the Firefox MV2 build carries the Chromium-only `sidePanel`/`scripting` names as ignored
+unknown permissions.
 
 ## Phase 2 decisions recorded (2026-12-09)
 

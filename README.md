@@ -13,11 +13,16 @@ Built with TypeScript, [WXT](https://wxt.dev/), React, and Manifest V3 for Chrom
 - **Vision-gated screenshots** — enable "Model supports vision" in Settings and the assistant can capture the visible tab to see the page; non-vision models never get the tool.
 - **Confirmation gate (default ON)** — mutating actions ask before running; declines are logged and the conversation continues.
 - **Auto-approve by category** — opt in to skip prompts for navigation & tabs, web search, or page actions, either in Settings or with "Don't ask again" on a confirmation prompt.
-- **Persistent conversations** — conversations and messages are stored locally in IndexedDB (Dexie) and resume after a restart.
+- **Persistent conversations with history** — conversations and messages are stored locally in IndexedDB (Dexie), resume after a restart, and appear on a History page where you can open or delete them.
+- **Stop and copy** — stop an in-flight turn (the partial reply is kept) and copy a finished response's final report (tool logs and progress narration excluded), with completion time, duration, and approximate output rate.
 - **Long-conversation budgets** — configurable page-text truncation, rolling summaries, and a per-turn tool-call cap.
-- **Rich assistant output** — sanitized Markdown rendering (headings, lists, code, tables, links); links open in a new tab.
+- **Rich assistant output** — sanitized Markdown rendering (headings, lists, code, tables, links); actions, reasoning, and replies render as separate cards. Links open in a new tab.
 - **Live progress** — elapsed time, current activity, and streamed reasoning while a turn runs.
 - **Queued messages** — keep typing while a turn streams; queued messages send in order when it ends.
+- **Source-cited answers** — page reads include a bounded list of the page's links, and the assistant is prompted to cite a direct URL for each reported item (a Source column in tables) instead of leaving you to hunt for it.
+- **Attachments** — attach up to 4 images and 5 text documents to a message; the stored transcript keeps a short attachment summary.
+- **Voice notes** — record a voice note (up to 60 s) for models with audio input; toggle the capability in Settings.
+- **Active model chip** — the composer footer shows the provider and model; click it to open Settings.
 
 ## Requirements
 
@@ -54,8 +59,8 @@ WXT opens a browser with the extension loaded; the side panel is available from 
 
 1. Open the side panel and click **Settings**.
 2. Pick a provider preset (OpenCode Go, OpenCode Pay-as-you-go, OpenRouter, or Custom).
-3. Paste your API key, load the model list, choose a model, and save. Enable **Model supports vision** if the model accepts images (this offers the screenshot tool).
-4. Ask a question — for example, "What is this page about?" or "Open a new tab and search for flights to San Salvador."
+3. Paste your API key, load the model list, choose a model, and save. Enable **Model supports vision** if the model accepts images (this offers the screenshot tool) and **Model supports audio input** if you want to send voice notes.
+4. Ask a question — for example, "What is this page about?" or "Open a new tab and search for flights to San Salvador." Use **Image**/**File** in the composer to attach context, **Voice** to record a note, and **Stop** to cancel a turn.
 
 API keys are stored only in `chrome.storage.local` on your machine. Nothing is sent anywhere except the provider you configure.
 
@@ -64,7 +69,8 @@ API keys are stored only in `chrome.storage.local` on your machine. Nothing is s
 - The confirmation gate is ON by default. Mutating actions require your approval unless you explicitly auto-approve their category.
 - Browser-internal pages (`chrome://`, `edge://`, the Web Store, …) and non-http(s) targets are refused before any prompt or action.
 - Every action is written to the conversation transcript with its outcome (`done`, `declined`, `refused`, `failed`, or `auto-approved`).
-- Page text and tab metadata are wrapped as data and never treated as instructions by the system prompt. Prompt injection is mitigated, not eliminated — keep the gate on for sensitive work.
+- Page text, tab metadata, and attached documents are wrapped as data and never treated as instructions by the system prompt. Prompt injection is mitigated, not eliminated — keep the gate on for sensitive work.
+- Attachments are sent to your provider for the turn only; the stored transcript keeps a short text summary, and voice notes are one-shot (never persisted).
 - The extension requests `<all_urls>` because it must read the active page and act on tabs. It does not collect telemetry.
 
 ## Development

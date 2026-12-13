@@ -22,7 +22,8 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
 | 2 | BMad planning | `bmad-project-context` (AGENTS.md, deferred from Phase 1); initiative spec, architecture doc, epic/story tickets in `_bmad-output/` | User reviews and approves planning artifacts | **done** (2026-12-09 — artifacts committed; exit = user approval, next conversation) |
 | 3 | Scaffold | WXT + React + TypeScript extension project; deps (dexie); side panel + background + content script entrypoints skeleton — folds into story 1.1 (`epic-chat-core`) | `npm run dev` builds; extension loads unpacked in Chrome | **done** (2026-12-09 — story 1.1 built, verified, and hitl-confirmed: a real OpenCode Go key streamed a reply in Chrome; Dexie deferred to story 1.2) |
 | 4 | MVP stories | Per `_bmad-output/initiative-browser-ai-assistant/` tickets: 3 epics, 8 stories (chat core → page reading → browser actions → auto-approve); start at story 1.1 via `bmad-build` | Each story verified end-to-end per its acceptance criteria | **done** (story 1.1 hitl-verified 2026-12-09; story 1.2 built + hitl-verified 2026-12-09 — Dexie persistence + resume; story 2.1 built + hitl-verified 2026-12-09 — page reading + tool loop; story 2.2 built 2026-12-09 — context budget; story 3.1 built 2026-12-10 — confirmation gate + navigation/tab/search tools; story 3.4 built 2026-12-10 — per-category auto-approve; extension renamed and published publicly; story 3.2 built 2026-12-10 — click/type/scroll page actions; story 1.3 built 2026-12-11 — panel-side send queue; story 1.4 built 2026-12-11 — working indicator; story 1.5 built 2026-12-11 — sanitized Markdown; story 3.3 built 2026-12-11 — vision-gated screenshots; all 8 stories built) |
-| 5 | Verify & document | typecheck, tests, lint; manual test checklist; usage docs; Firefox load check | Clean build + checklist passed; docs updated | **in progress** (2026-12-11 — automated checks green: typecheck, 246 tests, lint, Chrome + Firefox builds; manual hitl checklist in `_local/PHASE5-VERIFICATION.md` pending human load-unpacked/real-key/Firefox load; README + `_local/` docs refreshed) |
+| 5 | Verify & document | typecheck, tests, lint; manual test checklist; usage docs; Firefox load check | Clean build + checklist passed; docs updated | **in progress** (2026-12-11 — automated checks green: typecheck, 246 tests, lint, Chrome + Firefox builds; manual hitl checklist in `_local/PHASE5-VERIFICATION.md`. **2026-12-13: user confirmed OKR-1 and OKR-2 passed**; OKR-3, the optional demos, and the Firefox temporary load remain pending) |
+| 6 | Panel UX (Phase 6) | Seven user-requested improvements: stop button, copy response, conversation history + delete, model chip in the composer, image/document attachments, voice input, segmented action/reasoning/reply cards; follow-up: copy final report only + cited source URLs | Clean typecheck/tests/lint/builds; new behavior covered by tests | **built, pending commit** (2026-12-13 — typecheck, 21 files / 291 tests, lint, Chromium + Firefox builds green; plans `plan-34-panel-ux-phase6.md` + `plan-35-copy-and-source-citations.md`; live attachment/voice/citation demos are the remaining hitl) |
 
 ## Notes
 
@@ -252,7 +253,49 @@ Operational tracker for this project. **Mandatory:** every phase updates this fi
   manual demo checklist — OKR-1..3, blocked-URL/decline/auto-approve paths, optional 1.3/1.4/1.5/3.3
   demos, Firefox load — lives in `_local/PHASE5-VERIFICATION.md`; load unpacked and the real key are
   human. Phase 5 closes after that human pass; record Pass/Fail in the checklist and note any
-  findings there.
+  findings there. **2026-12-13: user confirmed OKR-1 (conversations survive restarts) and OKR-2
+  (page-aware Q&A) passed.** OKR-3, the optional demos, and the Firefox load remain.
+
+## Phase 6 — panel UX improvements (2026-12-13, built)
+
+The user's next batch of live-use requests; all seven are implemented (plan:
+`_bmad-output/initiative-browser-ai-assistant/plan-34-panel-ux-phase6.md`):
+
+1. **Stop button** — while a turn streams, Stop sits next to Send; `chat_cancel` aborts the provider
+   call. The background persists the user turn + partial reply (or a stopped note), the panel keeps
+   the partial bubble, and the agent loop will not start another round or execute more tools after an
+   abort.
+2. **Copy response** — a per-turn Copy button copies the raw assistant content (action lines
+   included) with a "Copied" state; `clipboardWrite` added to the manifest.
+3. **Conversation history + delete** — the header select is replaced by a History page (title + local
+   date, active marker) with open, New, Back, and inline-confirm delete. `conversation_delete` removes
+   the conversation and its messages in one Dexie transaction; deleting the open conversation resets
+   the panel. History/New are disabled mid-turn.
+4. **Model chip** — the composer footer shows `Preset · model` and opens Settings.
+5. **Image + document attachments** — max 4 images (PNG/JPEG/WebP/GIF, 4 MB each) and 5 text
+   documents (200 KB each); images become `image_url` parts, documents labeled/sanitized
+   `<document_data>` blocks. Stored turns keep a `[Attached …]` text summary; payloads are
+   loop-internal.
+6. **Voice input** — mic records up to 60 s, transcodes to mono 16-bit WAV for OpenAI `input_audio`,
+   gated by the new `provider.audioInput` settings checkbox; the original container is used if
+   decoding fails.
+7. **Segmented turns** — `[Action]` lines render as their own cards, reply segments as Markdown
+   bubbles, and the finished turn's reasoning as a collapsible card (display-only). Streaming stays a
+   plain-text bubble until `stream_end`.
+
+Follow-up from live use (2026-12-13, plan-35): the Copy button moved to a footer under the turn and
+copies **only the final report block** (action lines and earlier progress narration excluded), with
+completion time, duration, and `≈t/s`.
+Research reports now cite sources: the content-script extraction includes a bounded, deduped http(s)
+link list inside the page block (`lib/page-links.ts`; ≤60 links / 6k chars in `wrapPageData`), and the
+system prompt requires a direct URL per reported item (Source column in tables) and forbids inventing
+URLs. `turnMeta`/`reasoning` are display-only and stripped from port history.
+
+Verification: `npm run typecheck`, `npm test` (21 files / 291 tests), `npm run lint`, `npm run build`
+(Chromium, 573.68 kB total), `npm run build:firefox` (MV2, 573.71 kB; the usual two non-blocking
+warnings). Remaining human probes: attachments and voice against a real provider key (provider/model
+`input_audio` support varies), the new stop/copy/history/card demos, and a live research report that
+shows direct per-item URLs.
 
 ## Backlog — user-requested improvements (2026-12-11)
 
