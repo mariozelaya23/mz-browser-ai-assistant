@@ -6,7 +6,6 @@
 // a fake chrome.runtime port standing in for the background service worker.
 // The queue itself is transient React state — nothing is ever persisted.
 
-import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   chromeStubFor,
@@ -28,12 +27,10 @@ interface SentChatSend {
 let harness: PanelHarness;
 let container: HTMLDivElement;
 let fake: FakePanel;
-let sessionId: string;
 
 async function mountApp(): Promise<void> {
   await harness.mount();
   container = harness.container;
-  sessionId = harness.sessionId;
 }
 
 /** Delivers one background -> panel message to the mounted port listeners. */
@@ -220,7 +217,7 @@ describe('messages sent during a turn queue and send in order (E01-REQ-05)', () 
     expect(chatSends().map((send) => send.text)).toEqual(['first']);
   });
 
-  it('SWITCH_CLEARS: a conversation switch empties the queue before dispatch', async () => {
+  it('SWITCH_CLEARS: history is locked mid-turn and switching drains the queue first', async () => {
     await mountApp();
     // Two conversations exist; auto-resume binds c1 at mount.
     await fromBackground({
@@ -236,32 +233,38 @@ describe('messages sent during a turn queue and send in order (E01-REQ-05)', () 
     await click(buttonByLabel('Send'));
     await typeDraft('queued a');
     await click(buttonByLabel('Send'));
-    await typeDraft('queued b');
-    await click(buttonByLabel('Send'));
-    expect(queueTexts()).toEqual(['queued a', 'queued b']);
+    expect(queueTexts()).toEqual(['queued a']);
+    // The history page cannot be opened mid-turn, so the transcript and the
+    // queue always belong to the conversation the turn was sent to.
+    expect(buttonByLabel('History').disabled).toBe(true);
 
-    // Race: the switch lands in the same batch as the turn end, before the
-    // dispatch effect can consume the queue — the queue must be emptied.
-    const select = container.querySelector('select');
-    if (!select) {
-      throw new Error('test setup: no conversation switcher');
-    }
-    await act(async () => {
-      for (const listener of [...fake.messageListeners]) {
-        listener({ type: 'stream_end', sessionId });
-      }
-      select.value = 'c2';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-
+    await fromBackground({ type: 'stream_end' });
+    expect(chatSends()).toHaveLength(2);
+    await fromBackground({ type: 'stream_end' });
     expect(container.querySelector('.queue-strip')).toBeNull();
-    expect(chatSends()).toHaveLength(1);
+    expect(buttonByLabel('History').disabled).toBe(false);
+
+    // Switching through the history page posts the load for the chosen id.
+    await click(buttonByLabel('History'));
+    const rows = [...container.querySelectorAll<HTMLElement>('.history-item')];
+    const second = rows.find((row) => row.textContent?.includes('Second'));
+    if (!second) {
+      throw new Error('test setup: no history row for the second conversation');
+    }
+    const open = second.querySelector<HTMLButtonElement>('.history-open');
+    if (!open) {
+      throw new Error('test setup: no history open button');
+    }
+    await click(open);
+
+    const loads = fake.sent.filter(
+      (message) => message.type === 'conversation_load' && message.conversationId === 'c2',
+    );
+    expect(loads).toHaveLength(1);
     // The switch is loading: sends stay blocked until it resolves.
     expect(buttonByLabel('Send').disabled).toBe(true);
 
-    // The load resolves; nothing queued was ever dispatched into c2.
     await fromBackground({ type: 'conversation_loaded', conversationId: 'c2', messages: [] });
-    expect(chatSends()).toHaveLength(1);
     await typeDraft('next question');
     expect(buttonByLabel('Send').disabled).toBe(false);
   });

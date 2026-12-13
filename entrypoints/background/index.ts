@@ -7,9 +7,10 @@
 
 import { ProviderCallError, listModels } from '@/lib/client';
 import { runAgentTurn } from '@/lib/agent-loop';
+import { buildUserTurnMessage, composeUserText } from '@/lib/attachments';
 import { isBlockedPageUrl } from '@/lib/context';
 import { runningActivity } from '@/lib/activity';
-import { listConversations, loadMessages, persistTurn } from '@/lib/db';
+import { deleteConversation, listConversations, loadMessages, persistTurn } from '@/lib/db';
 import { openHttpLink } from '@/lib/links';
 import { captureActiveTab } from '@/lib/screenshot';
 import { loadSettings } from '@/lib/settings';
@@ -27,6 +28,7 @@ import type {
   PanelToBackground,
   ProviderError,
 } from '@/types';
+import { STOPPED_REPLY_NOTE } from '@/types';
 
 /** Upper bound on waiting for one content-script extraction. */
 const PAGE_EXTRACT_TIMEOUT_MS = 10000;
@@ -182,6 +184,9 @@ export default defineBackground(() => {
       return;
     }
     let controller: AbortController | null = null;
+    // True when the user pressed Stop for the current turn (Phase 6). A plain
+    // disconnect never persists partial output; an explicit stop does.
+    let turnCancelled = false;
     // Confirmations pending on this panel port, keyed by confirmId (AD-4).
     const pendingConfirms = new Map<string, ConfirmSettler>();
     port.onDisconnect.addListener(() => {
@@ -195,6 +200,13 @@ export default defineBackground(() => {
       if (message.type === 'keepalive') {
         // The incoming port event itself resets the MV3 worker's idle timer
         // (2026-12-11); nothing else to do.
+        return;
+      }
+      if (message.type === 'chat_cancel') {
+        // Stop button (Phase 6): abort the provider call; the catch path writes
+        // the partial reply to the transcript instead of dropping the turn.
+        turnCancelled = true;
+        controller?.abort();
         return;
       }
       if (message.type === 'action_confirm_result') {
@@ -222,17 +234,26 @@ export default defineBackground(() => {
         console.log('[background] chat_send received');
         // A new turn cancels any prompt left over from a previous turn.
         settleAll(pendingConfirms, { approved: false, remember: false });
+        turnCancelled = false;
         const turnController = new AbortController();
         controller = turnController;
-        void handleChatSend(port, message, turnController.signal, (info) =>
-          requestConfirmation(
-            port,
-            message.sessionId,
-            pendingConfirms,
-            info,
-            turnController.signal,
-          ),
+        void handleChatSend(
+          port,
+          message,
+          turnController.signal,
+          (info) =>
+            requestConfirmation(
+              port,
+              message.sessionId,
+              pendingConfirms,
+              info,
+              turnController.signal,
+            ),
+          () => turnCancelled,
         );
+      } else if (message.type === 'conversation_delete') {
+        console.log('[background] conversation_delete received');
+        void handleConversationDelete(port, message);
       } else if (message.type === 'list_models') {
         console.log('[background] list_models received');
         void handleListModels(port, message);
@@ -256,6 +277,7 @@ async function handleChatSend(
     target: string;
     category: ActionCategory | null;
   }) => Promise<ConfirmDecision>,
+  isCancelled: () => boolean,
 ): Promise<void> {
   const post = (out: BackgroundToPanel): void => {
     try {
@@ -280,6 +302,14 @@ async function handleChatSend(
     post({ type: 'stream_ping', sessionId: message.sessionId });
   }, KEEPALIVE_PING_MS);
 
+  // Attachments (Phase 6): the model gets a user message with document data
+  // blocks plus image/audio parts; persistence keeps the text summary only
+  // (AD-6). Unsupported or oversized payloads are dropped by the builder.
+  // Declared before the try so the stop path can persist the partial turn.
+  const userTurn = buildUserTurnMessage(message.text, message.attachments);
+  const userText = composeUserText(message.text, message.attachments);
+  let collected = '';
+
   try {
     const settings = await loadSettings();
     if (!settings.provider.apiKey.trim() || !settings.provider.model.trim()) {
@@ -289,7 +319,7 @@ async function handleChatSend(
       );
     }
 
-    const history: ChatMessage[] = [...message.history, { role: 'user', content: message.text }];
+    const history: ChatMessage[] = [...message.history, userTurn];
     const assistantText = await runAgentTurn({
       settings,
       sessionId: message.sessionId,
@@ -300,6 +330,7 @@ async function handleChatSend(
       confirmAction,
       signal,
       onDelta: (delta) => {
+        collected += delta;
         post({ type: 'stream_chunk', sessionId: message.sessionId, delta });
       },
       onActivity: (activity) => {
@@ -314,7 +345,7 @@ async function handleChatSend(
     // are never persisted (AD-5). A failure here never breaks the stream — it is
     // logged and the turn is not retried.
     try {
-      const persisted = await persistTurn(message.conversationId, message.text, assistantText);
+      const persisted = await persistTurn(message.conversationId, userText, assistantText);
       if (persisted.conversationCreated) {
         post({
           type: 'conversation_created',
@@ -331,6 +362,33 @@ async function handleChatSend(
     }
     post({ type: 'stream_end', sessionId: message.sessionId });
   } catch (error) {
+    if (isCancelled()) {
+      // Stop button (Phase 6): the aborted turn becomes a stored turn with the
+      // partial reply, so the user's message and what arrived so far survive a
+      // reload. Persistence failures never block the cancelled signal.
+      try {
+        const persisted = await persistTurn(
+          message.conversationId,
+          userText,
+          collected.trim() || STOPPED_REPLY_NOTE,
+        );
+        if (persisted.conversationCreated) {
+          post({
+            type: 'conversation_created',
+            sessionId: message.sessionId,
+            conversationId: persisted.conversationId,
+            title: persisted.title,
+          });
+        }
+      } catch (storeError) {
+        console.error(
+          '[background] failed to persist the stopped turn:',
+          storeError instanceof Error ? storeError.message : String(storeError),
+        );
+      }
+      post({ type: 'stream_cancelled', sessionId: message.sessionId });
+      return;
+    }
     const providerError = toProviderError(error);
     console.error('[background] provider call failed:', providerError.step, '-', providerError.message);
     post({ type: 'stream_error', sessionId: message.sessionId, error: providerError });
@@ -450,7 +508,8 @@ function isPageExtraction(value: unknown): value is PageExtraction {
   return (
     typeof candidate.title === 'string' &&
     typeof candidate.url === 'string' &&
-    typeof candidate.text === 'string'
+    typeof candidate.text === 'string' &&
+    (candidate.links === undefined || Array.isArray(candidate.links))
   );
 }
 
@@ -601,6 +660,31 @@ async function handleConversationLoad(
   } catch (storeError) {
     const providerError = toStoreError(storeError);
     console.error('[background] conversation load failed:', providerError.message);
+    post({ type: 'conversations_error', sessionId: message.sessionId, error: providerError });
+  }
+}
+
+async function handleConversationDelete(
+  port: chrome.runtime.Port,
+  message: Extract<PanelToBackground, { type: 'conversation_delete' }>,
+): Promise<void> {
+  const post = (out: BackgroundToPanel): void => {
+    try {
+      port.postMessage(out);
+    } catch {
+      // Panel disconnected: drop the result.
+    }
+  };
+  try {
+    await deleteConversation(message.conversationId);
+    post({
+      type: 'conversation_deleted',
+      sessionId: message.sessionId,
+      conversationId: message.conversationId,
+    });
+  } catch (storeError) {
+    const providerError = toStoreError(storeError);
+    console.error('[background] conversation delete failed:', providerError.message);
     post({ type: 'conversations_error', sessionId: message.sessionId, error: providerError });
   }
 }

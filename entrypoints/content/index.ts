@@ -3,6 +3,7 @@
 // never contacts providers and never talks to the side panel directly.
 
 import { performPageAction } from '@/lib/page-actor';
+import { collectPageLinks } from '@/lib/page-links';
 import type { BackgroundToContent, ContentToBackground, PageExtraction } from '@/types';
 
 /**
@@ -24,6 +25,7 @@ export default defineContentScript({
               title: document.title,
               url: location.href,
               text: (document.body?.innerText ?? '').slice(0, MAX_PAGE_TEXT_CHARS),
+              links: collectPageLinks(document),
             };
             const response: ContentToBackground = {
               type: 'page_extract_result',

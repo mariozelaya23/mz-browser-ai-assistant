@@ -3,7 +3,14 @@
 // imported before ./db so the Dexie singleton sees a working indexedDB global.
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { db, deriveTitle, listConversations, loadMessages, persistTurn } from './db';
+import {
+  db,
+  deleteConversation,
+  deriveTitle,
+  listConversations,
+  loadMessages,
+  persistTurn,
+} from './db';
 
 beforeEach(async () => {
   await db.conversations.clear();
@@ -86,6 +93,27 @@ describe('listConversations', () => {
       newer.conversationId,
       older.conversationId,
     ]);
+  });
+});
+
+describe('deleteConversation', () => {
+  it('removes the conversation and all of its messages', async () => {
+    const keep = await persistTurn(null, 'keep me', 'reply');
+    const gone = await persistTurn(null, 'delete me', 'reply');
+
+    await deleteConversation(gone.conversationId);
+
+    expect(await db.conversations.get(gone.conversationId)).toBeUndefined();
+    expect(await loadMessages(gone.conversationId)).toEqual([]);
+    // Other conversations are untouched.
+    expect(await db.conversations.get(keep.conversationId)).toBeDefined();
+    expect(await loadMessages(keep.conversationId)).toHaveLength(2);
+  });
+
+  it('is a no-op for an unknown id', async () => {
+    const kept = await persistTurn(null, 'hello', 'hi');
+    await deleteConversation('missing');
+    expect(await db.conversations.get(kept.conversationId)).toBeDefined();
   });
 });
 

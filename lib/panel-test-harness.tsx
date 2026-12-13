@@ -64,13 +64,19 @@ export function createFakePanel(): FakePanel {
   return { port, sent, messageListeners, disconnectListeners };
 }
 
-/** The chrome global shape the panel touches under test (runtime + settings). */
-export function chromeStubFor(panel: FakePanel): Record<string, unknown> {
+/**
+ * The chrome global shape the panel touches under test (runtime + settings).
+ * `stored` seeds `chrome.storage.local.get` for settings-dependent UI.
+ */
+export function chromeStubFor(
+  panel: FakePanel,
+  stored: Record<string, unknown> = {},
+): Record<string, unknown> {
   return {
     runtime: { connect: () => panel.port },
     storage: {
       local: {
-        get: async () => ({}),
+        get: async () => stored,
         set: async () => undefined,
       },
     },

@@ -80,6 +80,10 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
   let assistantText = '';
   let callsUsed = 0;
   for (;;) {
+    // Stop button (Phase 6): never start another model round after an abort.
+    if (options.signal?.aborted) {
+      throw new Error('the turn was stopped');
+    }
     let roundContent = '';
     options.onActivity?.('Waiting for the model…');
     const { toolCalls } = await streamChatCompletion({
@@ -107,6 +111,12 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
     let capped = false;
     const screenshots: string[] = [];
     for (const call of toolCalls) {
+      // Stop button (Phase 6): a cancel between rounds must not execute the
+      // batch's remaining acting tools (navigate, click, type, …) after the user
+      // asked to stop.
+      if (options.signal?.aborted) {
+        throw new Error('the turn was stopped');
+      }
       if (callsUsed >= budget.maxToolCalls) {
         // Past the cap (E02-REQ-07): still pair every requested call with a
         // result so the message list stays valid for the final answer round.
@@ -173,6 +183,9 @@ export async function runAgentTurn(options: AgentTurnOptions): Promise<string> {
       });
     }
     if (capped) {
+      if (options.signal?.aborted) {
+        throw new Error('the turn was stopped');
+      }
       // Budget spent: ask for one final answer with tools disabled so the turn
       // completes with an answer from the results gathered so far instead of
       // stopping on the note alone (E02-REQ-07 stays a completed turn, not an

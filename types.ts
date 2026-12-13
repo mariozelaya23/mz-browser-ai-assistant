@@ -10,6 +10,14 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   'custom',
 ];
 
+/** Human-facing labels shared by Settings and the composer model chip. */
+export const PROVIDER_PRESET_LABELS: Record<ProviderPreset, string> = {
+  'opencode-go': 'OpenCode Go',
+  'opencode-paygo': 'OpenCode Pay-as-you-go',
+  openrouter: 'OpenRouter',
+  custom: 'Custom',
+};
+
 export interface ProviderSettings {
   preset: ProviderPreset;
   apiKey: string;
@@ -22,6 +30,12 @@ export interface ProviderSettings {
    * capability metadata, so the user enables it for models that accept images.
    */
   vision: boolean;
+  /**
+   * Manual per-model audio-input flag (Phase 6, 2026-12-13): the composer's
+   * voice-note recorder is offered only when this is on. Open-weight model
+   * lists do not expose audio modality reliably, so the user enables it.
+   */
+  audioInput: boolean;
 }
 
 /**
@@ -86,6 +100,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     model: '',
     baseUrl: '',
     vision: false,
+    audioInput: false,
   },
   gate: {
     confirmEnabled: true,
@@ -126,11 +141,20 @@ export interface ChatCompletionTool {
   };
 }
 
+/** One http(s) link found on the extracted page, used for source citations. */
+export interface PageLink {
+  /** Visible link text, normalized and capped by the extractor. */
+  text: string;
+  url: string;
+}
+
 /** Live page read by the content script (extraction, AD-5). */
 export interface PageExtraction {
   title: string;
   url: string;
   text: string;
+  /** Visible http(s) links on the page (2026-12-13, source citations). */
+  links?: PageLink[];
 }
 
 export interface ChatMessage {
@@ -146,6 +170,57 @@ export interface ChatMessage {
    * `assistantText` or the stored messages (AD-6).
    */
   imageUrl?: string;
+  /**
+   * User messages only: data URLs of images the user attached in the composer
+   * (Phase 6). Loop-internal; the visible transcript keeps a text summary only.
+   */
+  imageUrls?: string[];
+  /**
+   * User messages only: a recorded voice note sent as OpenAI `input_audio`
+   * (Phase 6). Loop-internal; never persisted.
+   */
+  audio?: AudioAttachment;
+  /**
+   * Assistant messages only: the turn's streamed reasoning, kept in panel state
+   * so the finished turn can render it in its own card (Phase 6). Display-only:
+   * never persisted and never sent to the provider.
+   */
+  reasoning?: string;
+  /**
+   * Assistant messages only: completion time and approximate output rate for
+   * the footer (Phase 6 follow-up). Display-only; never persisted.
+   */
+  turnMeta?: TurnMeta;
+}
+
+/** Display-only completion stats for one finished assistant turn (Phase 6 follow-up). */
+export interface TurnMeta {
+  /** ISO timestamp when the turn finished. */
+  completedAt: string;
+  durationMs: number;
+  /** Approximate output tokens per second (≈4 chars/token). */
+  tokensPerSecond: number;
+}
+
+/** One text document the user attached to a turn (Phase 6). */
+export interface DocumentAttachment {
+  name: string;
+  content: string;
+}
+
+/** A recorded voice note (Phase 6); data is base64 without the `data:` prefix. */
+export interface AudioAttachment {
+  data: string;
+  /** OpenAI `input_audio.format`: webm, ogg, mp3, wav, … */
+  format: string;
+}
+
+/** Optional per-turn attachments sent by the panel with `chat_send` (Phase 6). */
+export interface TurnAttachments {
+  /** Data URLs of attached images (max count/size enforced by the panel). */
+  images?: string[];
+  documents?: DocumentAttachment[];
+  audio?: AudioAttachment;
 }
 
 /** Row of the Dexie `conversations` table (written only by the background, AD-6). */
@@ -168,8 +243,18 @@ export interface StoredMessage {
   createdAt: string;
 }
 
+/** Assistant text stored when the user stops a turn before the first token (Phase 6). */
+export const STOPPED_REPLY_NOTE = '[Stopped before a reply was received.]';
+
 /** Failure envelope surfaced in the panel; raw provider bodies are never logged. */
-export type ErrorStep = 'settings' | 'connect' | 'stream' | 'store' | 'tools' | 'unknown';
+export type ErrorStep =
+  | 'settings'
+  | 'connect'
+  | 'stream'
+  | 'store'
+  | 'tools'
+  | 'input'
+  | 'unknown';
 
 export interface ProviderError {
   step: ErrorStep;
@@ -186,6 +271,22 @@ export type PanelToBackground =
       text: string;
       /** Persisted conversation this turn belongs to; `null` starts a new one. */
       conversationId: string | null;
+      /** Images, documents, or a voice note attached in the composer (Phase 6). */
+      attachments?: TurnAttachments;
+    }
+  | {
+      /**
+       * Cancel the in-flight turn (Phase 6, stop button): the background aborts
+       * the provider call and persists the partial reply as a completed turn.
+       */
+      type: 'chat_cancel';
+      sessionId: string;
+    }
+  | {
+      /** Delete one stored conversation and all of its messages (Phase 6). */
+      type: 'conversation_delete';
+      sessionId: string;
+      conversationId: string;
     }
   | {
       type: 'list_models';
@@ -254,6 +355,11 @@ export type BackgroundToPanel =
       delta: string;
     }
   | { type: 'stream_end'; sessionId: string }
+  | {
+      /** The user stopped the turn (Phase 6); partial output stays in the transcript. */
+      type: 'stream_cancelled';
+      sessionId: string;
+    }
   | { type: 'stream_error'; sessionId: string; error: ProviderError }
   | { type: 'models_result'; sessionId: string; models: string[] }
   | { type: 'models_error'; sessionId: string; error: ProviderError }
@@ -270,6 +376,12 @@ export type BackgroundToPanel =
       sessionId: string;
       conversationId: string;
       messages: StoredMessage[];
+    }
+  | {
+      /** One stored conversation was deleted (Phase 6 conversation history). */
+      type: 'conversation_deleted';
+      sessionId: string;
+      conversationId: string;
     }
   | {
       /** Background request for the user to confirm one mutating tool (AD-4). */

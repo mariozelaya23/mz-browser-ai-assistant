@@ -22,6 +22,7 @@ export const SETTING_KEYS = {
   model: 'provider.model',
   baseUrl: 'provider.baseUrl',
   vision: 'provider.vision',
+  audioInput: 'provider.audioInput',
   confirmEnabled: 'gate.confirmEnabled',
   autoApproveNavigation: 'gate.autoApprove.navigation',
   autoApproveSearch: 'gate.autoApprove.search',
@@ -109,6 +110,10 @@ export async function loadSettings(): Promise<AppSettings> {
     model: asString(stored[SETTING_KEYS.model], DEFAULT_SETTINGS.provider.model),
     baseUrl: asString(stored[SETTING_KEYS.baseUrl], DEFAULT_SETTINGS.provider.baseUrl),
     vision: asBoolean(stored[SETTING_KEYS.vision], DEFAULT_SETTINGS.provider.vision),
+    audioInput: asBoolean(
+      stored[SETTING_KEYS.audioInput],
+      DEFAULT_SETTINGS.provider.audioInput,
+    ),
   };
   const gate: GateSettings = {
     confirmEnabled: asBoolean(
@@ -149,6 +154,7 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
     [SETTING_KEYS.model]: settings.provider.model.trim(),
     [SETTING_KEYS.baseUrl]: settings.provider.baseUrl.trim(),
     [SETTING_KEYS.vision]: settings.provider.vision,
+    [SETTING_KEYS.audioInput]: settings.provider.audioInput,
     [SETTING_KEYS.confirmEnabled]: settings.gate.confirmEnabled,
     [SETTING_KEYS.autoApproveNavigation]: settings.gate.autoApprove.navigation,
     [SETTING_KEYS.autoApproveSearch]: settings.gate.autoApprove.search,

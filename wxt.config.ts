@@ -5,7 +5,7 @@ export default defineConfig({
   manifest: {
     name: 'MZ browser AI Assistant',
     description: 'Side-panel chat assistant that reads pages and acts behind confirmation gates.',
-    permissions: ['storage', 'sidePanel', 'tabs', 'scripting'],
+    permissions: ['storage', 'sidePanel', 'tabs', 'scripting', 'clipboardWrite'],
     host_permissions: ['<all_urls>'],
     action: {},
   },

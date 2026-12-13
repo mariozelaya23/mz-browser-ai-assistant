@@ -1,23 +1,12 @@
 import { useState } from 'react';
 import {
   BUDGET_MINIMUMS,
+  PROVIDER_PRESET_LABELS,
   PROVIDER_PRESETS,
   type AppSettings,
   type ProviderPreset,
   type ProviderSettings,
 } from '@/types';
-
-interface PresetLabel {
-  id: ProviderPreset;
-  label: string;
-}
-
-const PRESET_LABELS: PresetLabel[] = [
-  { id: 'opencode-go', label: 'OpenCode Go' },
-  { id: 'opencode-paygo', label: 'OpenCode Pay-as-you-go' },
-  { id: 'openrouter', label: 'OpenRouter' },
-  { id: 'custom', label: 'Custom' },
-];
 
 interface SettingsFormProps {
   initial: AppSettings;
@@ -45,6 +34,7 @@ export default function SettingsForm({
   const [model, setModel] = useState(initial.provider.model);
   const [baseUrl, setBaseUrl] = useState(initial.provider.baseUrl);
   const [vision, setVision] = useState(initial.provider.vision);
+  const [audioInput, setAudioInput] = useState(initial.provider.audioInput);
   const [confirmEnabled, setConfirmEnabled] = useState(initial.gate.confirmEnabled);
   const [autoApproveNavigation, setAutoApproveNavigation] = useState(
     initial.gate.autoApprove.navigation,
@@ -58,8 +48,7 @@ export default function SettingsForm({
   const [maxToolCalls, setMaxToolCalls] = useState(initial.budget.maxToolCalls);
   const [searchEngine, setSearchEngine] = useState(initial.search.engine);
 
-  const labelFor = (id: ProviderPreset): string =>
-    PRESET_LABELS.find((entry) => entry.id === id)?.label ?? id;
+  const labelFor = (id: ProviderPreset): string => PROVIDER_PRESET_LABELS[id];
 
   /** Keeps a cleared/invalid number field from submitting NaN. */
   const parseBudget = (value: string, fallback: number): number => {
@@ -70,7 +59,7 @@ export default function SettingsForm({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     await onSave({
-      provider: { preset, apiKey, model, baseUrl, vision },
+      provider: { preset, apiKey, model, baseUrl, vision, audioInput },
       gate: {
         confirmEnabled,
         autoApprove: {
@@ -147,7 +136,9 @@ export default function SettingsForm({
             <button
               type="button"
               disabled={modelsLoading || !apiKey.trim()}
-              onClick={() => onLoadModels({ preset, apiKey, model, baseUrl, vision })}
+              onClick={() =>
+                onLoadModels({ preset, apiKey, model, baseUrl, vision, audioInput })
+              }
             >
               {modelsLoading ? 'Loading…' : 'Load models'}
             </button>
@@ -177,6 +168,15 @@ export default function SettingsForm({
             onChange={(event) => setVision(event.target.checked)}
           />
           Model supports vision (enables screenshots)
+        </label>
+
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={audioInput}
+            onChange={(event) => setAudioInput(event.target.checked)}
+          />
+          Model supports audio input (enables voice notes)
         </label>
 
         <label className="checkbox">

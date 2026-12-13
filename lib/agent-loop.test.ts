@@ -35,7 +35,14 @@ vi.mock('@/lib/client', () => {
 const streamMock = vi.mocked(streamChatCompletion);
 
 const settings: AppSettings = {
-  provider: { preset: 'openrouter', apiKey: 'k', model: 'm', baseUrl: '', vision: false },
+  provider: {
+    preset: 'openrouter',
+    apiKey: 'k',
+    model: 'm',
+    baseUrl: '',
+    vision: false,
+    audioInput: false,
+  },
   gate: {
     confirmEnabled: true,
     autoApprove: { navigation: false, search: false, 'page-actions': false },

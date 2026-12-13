@@ -173,10 +173,11 @@ interface ChatCompletionChunk {
   error?: { message?: string };
 }
 
-/** OpenAI content part for image messages (story 3.3, E03-REQ-11). */
+/** OpenAI content part for image/audio messages (stories 3.3 and Phase 6). */
 type WireContentPart =
   | { type: 'text'; text: string }
-  | { type: 'image_url'; image_url: { url: string } };
+  | { type: 'image_url'; image_url: { url: string } }
+  | { type: 'input_audio'; input_audio: { data: string; format: string } };
 
 /** OpenAI wire shape for a message: internal camelCase becomes the spec's snake_case keys. */
 interface WireChatMessage {
@@ -190,19 +191,29 @@ interface WireChatMessage {
  * Serializes the internal message list for the provider (AD-1). The loop keeps
  * tool calls in camelCase (`toolCalls`, `toolCallId`); the OpenAI-compatible
  * wire format needs `tool_calls` and `tool_call_id`, and the gateway rejects a
- * tool message without a non-empty `tool_call_id`. A loop-internal `imageUrl`
- * (story 3.3) becomes a text part plus an `image_url` part.
+ * tool message without a non-empty `tool_call_id`. Loop-internal `imageUrl` /
+ * `imageUrls` (story 3.3 and Phase 6) and `audio` (Phase 6) become OpenAI
+ * content parts.
  */
 function toWireMessages(messages: ChatMessage[]): WireChatMessage[] {
   return messages.map((message) => {
+    const images = [
+      ...(message.imageUrl ? [message.imageUrl] : []),
+      ...(message.imageUrls ?? []),
+    ];
+    const parts: WireContentPart[] = [];
+    if (images.length > 0 || message.audio) {
+      parts.push({ type: 'text', text: message.content });
+      for (const url of images) {
+        parts.push({ type: 'image_url', image_url: { url } });
+      }
+      if (message.audio) {
+        parts.push({ type: 'input_audio', input_audio: message.audio });
+      }
+    }
     const wire: WireChatMessage = {
       role: message.role,
-      content: message.imageUrl
-        ? [
-            { type: 'text', text: message.content },
-            { type: 'image_url', image_url: { url: message.imageUrl } },
-          ]
-        : message.content,
+      content: parts.length > 0 ? parts : message.content,
     };
     if (message.toolCalls && message.toolCalls.length > 0) {
       wire.tool_calls = message.toolCalls;

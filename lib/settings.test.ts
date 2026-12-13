@@ -42,6 +42,7 @@ const settings: AppSettings = {
     model: 'test-model',
     baseUrl: 'https://example.com/v1',
     vision: true,
+    audioInput: true,
   },
   gate: {
     confirmEnabled: false,
@@ -76,6 +77,12 @@ describe('loadSettings', () => {
     await chrome.storage.local.set({ [SETTING_KEYS.vision]: 'yes' });
     const loaded = await loadSettings();
     expect(loaded.provider.vision).toBe(false);
+  });
+
+  it('coerces a non-boolean audio-input flag back to false (Phase 6)', async () => {
+    await chrome.storage.local.set({ [SETTING_KEYS.audioInput]: 'yes' });
+    const loaded = await loadSettings();
+    expect(loaded.provider.audioInput).toBe(false);
   });
 
   it('coerces non-boolean auto-approve values back to false', async () => {
@@ -134,6 +141,7 @@ describe('saveSettings / loadSettings round-trip', () => {
       [SETTING_KEYS.model]: 'test-model',
       [SETTING_KEYS.baseUrl]: 'https://example.com/v1',
       [SETTING_KEYS.vision]: true,
+      [SETTING_KEYS.audioInput]: true,
       [SETTING_KEYS.confirmEnabled]: false,
       [SETTING_KEYS.autoApproveNavigation]: true,
       [SETTING_KEYS.autoApproveSearch]: false,

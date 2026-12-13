@@ -535,6 +535,42 @@ describe('streamChatCompletion', () => {
     // The loop-internal camelCase field never reaches the provider.
     expect(body.messages[3].imageUrl).toBeUndefined();
   });
+
+  it('serializes attached images and a voice note as content parts (Phase 6)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      sseResponse(['data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n']),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const loopMessages: ChatMessage[] = [
+      {
+        role: 'user',
+        content: 'compare these',
+        imageUrls: ['data:image/png;base64,AAA', 'data:image/png;base64,BBB'],
+        audio: { data: 'QUJD', format: 'webm' },
+      },
+    ];
+
+    await streamChatCompletion({
+      preset: 'openrouter',
+      apiKey: 'k',
+      model: 'm',
+      sessionId: 's',
+      messages: loopMessages,
+      onDelta: () => undefined,
+    });
+
+    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
+    expect(body.messages[0]).toEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'compare these' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,AAA' } },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,BBB' } },
+        { type: 'input_audio', input_audio: { data: 'QUJD', format: 'webm' } },
+      ],
+    });
+  });
 });
 
 describe('listModels', () => {

@@ -82,3 +82,14 @@ export async function listConversations(): Promise<ConversationSummary[]> {
 export async function loadMessages(conversationId: string): Promise<StoredMessage[]> {
   return db.messages.where('conversationId').equals(conversationId).sortBy('id');
 }
+
+/**
+ * Deletes one conversation and all of its messages in a single transaction
+ * (Phase 6 conversation history). An unknown id is a no-op.
+ */
+export async function deleteConversation(conversationId: string): Promise<void> {
+  await db.transaction('rw', db.conversations, db.messages, async () => {
+    await db.messages.where('conversationId').equals(conversationId).delete();
+    await db.conversations.delete(conversationId);
+  });
+}

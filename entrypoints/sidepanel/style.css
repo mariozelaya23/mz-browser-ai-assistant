@@ -34,6 +34,16 @@ body,
 
 .app-title {
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  align-items: center;
 }
 
 .conversation-bar {
@@ -45,14 +55,14 @@ body,
   background: #fff;
 }
 
-.conversation-bar select {
+.conversation-title {
   flex: 1;
   min-width: 0;
-  font: inherit;
-  padding: 6px 8px;
-  border: 1px solid #c9c9cf;
-  border-radius: 8px;
-  background: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: #3a3a40;
 }
 
 button {
@@ -248,9 +258,70 @@ button.ghost {
   opacity: 0.8;
 }
 
-.working-indicator {
+/* One assistant turn (Phase 6): action cards and reply bubbles are separate
+   squares stacked in the turn, with a copy button for the raw content. */
+.assistant-turn {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.assistant-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.assistant-meta {
+  font-size: 11px;
+  color: #6c6c70;
+  font-variant-numeric: tabular-nums;
+}
+
+.copy-button {
+  font-size: 11px;
+  padding: 2px 8px;
+}
+
+.action-card {
   align-self: flex-start;
   max-width: 85%;
+  padding: 6px 10px;
+  border: 1px solid #d8dee9;
+  border-left: 3px solid #8a94a6;
+  border-radius: 8px;
+  background: #f2f4f8;
+  color: #3a4250;
+}
+
+.action-card-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  margin-bottom: 2px;
+}
+
+.action-line {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.working-area {
+  align-self: flex-start;
+  max-width: 85%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.working-indicator {
+  align-self: stretch;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -288,21 +359,37 @@ button.ghost {
   overflow-wrap: anywhere;
 }
 
-.working-reasoning {
+.reasoning-card {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-top: 6px;
-  border-top: 1px solid #e2e2e7;
+  padding: 8px 10px;
+  border: 1px solid #e2e2e7;
+  border-left: 3px solid #8a94a6;
+  border-radius: 8px;
+  background: #fafafa;
+  color: #6c6c70;
+  font-size: 12px;
 }
 
-.working-reasoning-label {
+/* `<details>` must stay block for its summary marker/toggle to behave. */
+details.reasoning-card {
+  display: block;
+}
+
+.working-reasoning-label,
+.reasoning-summary {
   font-size: 11px;
   font-weight: 600;
   opacity: 0.65;
 }
 
-.working-reasoning pre {
+.reasoning-summary {
+  cursor: pointer;
+}
+
+.working-reasoning pre,
+.reasoning-card pre {
   margin: 0;
   max-height: 140px;
   overflow-y: auto;
@@ -310,6 +397,11 @@ button.ghost {
   overflow-wrap: anywhere;
   font: inherit;
   color: #6c6c70;
+}
+
+.reasoning-card pre {
+  margin-top: 4px;
+  max-height: 160px;
 }
 
 @keyframes working-pulse {
@@ -324,21 +416,202 @@ button.ghost {
   }
 }
 
-.composer {
+.composer-footer {
   display: flex;
-  gap: 8px;
-  padding: 10px 12px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 6px;
   border-top: 1px solid #e2e2e7;
   background: #fff;
 }
 
+.composer {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
 .composer textarea {
   flex: 1;
+  min-width: 0;
   font: inherit;
   padding: 8px;
   border: 1px solid #c9c9cf;
   border-radius: 8px;
   resize: none;
+}
+
+.composer-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.composer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.composer-tool {
+  padding: 2px 6px;
+  font-size: 11px;
+  border-color: #e2e2e7;
+}
+
+.composer-tool.recording {
+  color: #8f1d1d;
+  border-color: #f3b6b6;
+}
+
+.composer-send {
+  display: flex;
+  gap: 4px;
+}
+
+.composer-send button {
+  flex: 1;
+}
+
+.stop-button {
+  border-color: #f3b6b6;
+  background: #fdeaea;
+  color: #8f1d1d;
+}
+
+.composer-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.model-chip {
+  border: none;
+  background: transparent;
+  color: #3b5bdb;
+  font-size: 11px;
+  padding: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recording-indicator {
+  font-size: 11px;
+  color: #8f1d1d;
+}
+
+.hidden-file-input {
+  display: none;
+}
+
+.attachment-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid #d8dee9;
+  border-radius: 999px;
+  background: #f2f4f8;
+  font-size: 11px;
+  color: #3a4250;
+}
+
+.attachment-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-chip button {
+  padding: 0 4px;
+  font-size: 11px;
+}
+
+.history-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+.history-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #e2e2e7;
+  border-radius: 8px;
+  background: #fff;
+  padding: 4px 6px;
+}
+
+.history-item.active {
+  border-color: #b9c6ee;
+  background: #f5f7ff;
+}
+
+.history-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.history-date {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: #6c6c70;
+}
+
+.history-delete {
+  font-size: 12px;
+  color: #8f1d1d;
+}
+
+.history-delete-confirm {
+  display: flex;
+  gap: 4px;
+}
+
+.history-delete-confirm button {
+  padding: 3px 8px;
+  font-size: 12px;
 }
 
 .error-banner {
